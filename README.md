@@ -45,7 +45,7 @@ New research records can be added through the [publication guide](PUBLICATIONS_G
 
 ## Open-source highlights
 
-53 external pull requests merged since July 2026.
+**68 pull requests merged in external repositories** since July 1, 2026. [View the merged PRs on GitHub](https://github.com/search?q=is%3Apr+is%3Amerged+author%3ALarryHu0217+merged%3A%3E%3D2026-07-01+-user%3ALarryHu0217&type=pullrequests) · Verified November 14, 2026.
 
 | Project | Merged work | Impact |
 | --- | --- | --- |

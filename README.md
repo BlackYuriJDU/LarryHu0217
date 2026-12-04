@@ -10,6 +10,14 @@ data engines, API conformance, and CI.
 [Google Scholar](https://scholar.google.com/citations?user=2ddJaI4AAAAJ) |
 [ORCID](https://orcid.org/0009-0005-6930-236X)
 
+## Selected open-source work
+
+[69 merged PRs across 16 upstream repositories](https://github.com/search?q=is%3Apr+is%3Amerged+is%3Apublic+author%3ALarryHu0217+merged%3A2026-07-01..2026-12-03&type=pullrequests) since July 1, 2026. Verified December 3, 2026.
+
+- [OpenTelemetry JavaScript #7241](https://github.com/open-telemetry/opentelemetry-js/pull/7241) — Fixed false mTLS configuration warnings in the OTLP gRPC exporter.
+- [FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587) — Preserved structured tool results and their metadata.
+- [Polars #28420](https://github.com/pola-rs/polars/pull/28420) — Prevented a panic when a union slice skips every row.
+
 ## Research & publications
 
 [Research homepage: publications, manuscripts, and talks](https://larryhu0217.github.io/LarryHu0217/)
@@ -45,15 +53,13 @@ New research records can be added through the [publication guide](PUBLICATIONS_G
 
 ## Open-source highlights
 
-**68 pull requests merged in external repositories** since July 1, 2026. [View the merged PRs on GitHub](https://github.com/search?q=is%3Apr+is%3Amerged+author%3ALarryHu0217+merged%3A%3E%3D2026-07-01+-user%3ALarryHu0217&type=pullrequests) · Verified November 14, 2026.
-
 | Project | Merged work | Impact |
 | --- | --- | --- |
-| [OpenTelemetry](https://github.com/open-telemetry) | [Twelve JavaScript, Java, and documentation contributions](https://github.com/search?q=is%3Apr+author%3ALarryHu0217+is%3Amerged+org%3Aopen-telemetry&type=pullrequests) | Corrects sampling and flush behavior, adds per-call timeout controls, documents exporter and .NET provider behavior, stabilizes benchmark CI, deprecates the OpenCensus shim API, and marks logger configuration experimental |
-| [Parallel Code](https://github.com/johannesjo/parallel-code) | [Sixteen merged improvements](https://github.com/johannesjo/parallel-code/pulls?q=is%3Apr+author%3ALarryHu0217+is%3Amerged) | Improves accessibility, review workflows, task coverage, UI reliability, and migration behavior |
+| [OpenTelemetry](https://github.com/open-telemetry) | [18 JavaScript, Java, and documentation contributions](https://github.com/search?q=is%3Apr+author%3ALarryHu0217+is%3Amerged+org%3Aopen-telemetry&type=pullrequests) | Corrects sampling and flush behavior, adds per-call timeout controls, documents exporter and .NET provider behavior, stabilizes benchmark CI, deprecates the OpenCensus shim API, and marks logger configuration experimental |
+| [Parallel Code](https://github.com/johannesjo/parallel-code) | [17 merged improvements](https://github.com/johannesjo/parallel-code/pulls?q=is%3Apr+author%3ALarryHu0217+is%3Amerged) | Improves accessibility, review workflows, task coverage, UI reliability, and migration behavior |
 | [FINOS FDC3](https://github.com/finos/FDC3) | [Eight conformance, documentation, and runtime fixes](https://github.com/finos/FDC3/pulls?q=is%3Apr+author%3ALarryHu0217+is%3Amerged) | Improves channel lifecycle behavior, error coverage, discovery reliability, and normal-scenario logging |
 | [CAMARA](https://github.com/camaraproject) | [Six API tooling and specification fixes](https://github.com/search?q=is%3Apr+author%3ALarryHu0217+is%3Amerged+org%3Acamaraproject&type=pullrequests) | Strengthens OpenAPI linting, discriminator handling, notification conformance, access-token error guidance, version placeholders, and generated artifact stability |
-| [Polars](https://github.com/pola-rs/polars) | [Two merged Rust fixes](https://github.com/pola-rs/polars/pulls?q=is%3Apr+author%3ALarryHu0217+is%3Amerged) | Propagates the `bigidx` feature correctly and prevents a union-slice panic |
+| [Polars](https://github.com/pola-rs/polars) | [Three merged Python and Rust changes](https://github.com/pola-rs/polars/pulls?q=is%3Apr+author%3ALarryHu0217+is%3Amerged) | Adds expression-name prefix and suffix removal, propagates the `bigidx` feature, and prevents a union-slice panic |
 | [Perspective](https://github.com/perspective-dev/perspective) | [Persist datagrid column widths](https://github.com/perspective-dev/perspective/pull/3215) | Preserves plugin-owned column configuration across workspace save and first restore |
 | [FastMCP](https://github.com/PrefectHQ/fastmcp) | [Preserve raw `CallToolResult` returns](https://github.com/PrefectHQ/fastmcp/pull/4587) | Protects protocol-level metadata and structured tool-result semantics |
 | [Apache Arrow](https://github.com/apache/arrow) | [Modernize Archery version handling](https://github.com/apache/arrow/pull/50669) | Removes reliance on a private `setuptools_scm` API and preserves release tooling compatibility |

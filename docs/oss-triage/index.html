@@ -2,102 +2,1122 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<title>oss-triage · Liang Hu</title>
-<meta name="description" content="A read-only command-line tool for checking open GitHub pull requests and spotting related work before starting an issue.">
-<style>
-:root{--paper:#fafbf9;--ink:#202823;--muted:#506258;--line:#d6e0d8;--green:#235e4c;--soft:#e8f0ea;--warm:#874015;--serif:Georgia,"Times New Roman",serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.58 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-.wrap{width:min(92%,1024px);margin:auto}
-a{color:var(--green);text-underline-offset:4px}
-a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--green);outline-offset:5px}
-header,footer,.status,.row,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header,footer{padding:21px 0;font-size:14px}
-header{border-bottom:1px solid var(--line)}
-header a{color:var(--ink);text-decoration:none;font: bold 21px var(--serif)}
-header a:hover{text-decoration:underline}
-header span,footer{color:var(--muted)}
-main{padding:clamp(44px,7vw,88px) 0 44px}
-.hero{display:grid;grid-template-columns:0.9fr 1.1fr;align-items:center;gap:clamp(26px,5vw,68px)}
-.hero>*{min-width:0}
-.eyebrow,.status,.label,code,pre,.bar{font-family:var(--mono)}
-.eyebrow{color:var(--green);letter-spacing:.11em;text-transform:uppercase;font-size:12px;font-weight:700}
-h1,h2,p,figure{margin:0}
-h1,h2{font-family:var(--serif);font-weight:400}
-h1{font-size:clamp(48px,7.3vw,84px);letter-spacing:-.055em;line-height:1.04;margin:13px 0 22px}
-.lead{font-size:clamp(18px,2vw,21px);line-height:1.5;max-width:40ch}
-.note,figcaption,.row small{font-size:14px;color:var(--muted)}
-.note{margin-top:20px;max-width:45ch}
-.window{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:0 14px 35px #243e3010}
-.bar{color:#edf5ec;background:#183d33;padding:15px 20px;font-size:14px;gap:6px}
-.bar b{color:#abd6b2}
-.bar small{color:#d3e3d7;font-size:12px}
-.status{padding:13px 20px;font-size:12px;background:var(--soft);color:var(--green);gap:6px}
-.row{padding:21px 20px;gap:8px}
-.row+.row,details{border-top:1px solid var(--line)}
-.row p{font-weight:600;font-size:16px;margin-top:3px}
-.label{font-size:12px;border-radius:5px;padding:4px 9px;color:var(--green);background:var(--soft)}
-.flag{color:var(--warm);background:#fff0df}
-.row small{flex-basis:100%}
-details{font-size:14px}
-summary{padding:13px 20px;cursor:pointer;color:var(--green);font-weight:600}
-summary:focus-visible{outline-offset:-4px}
-pre{margin:0;background:#142d26;color:#f2f6ef;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6;padding:18px}
-figcaption{padding-top:15px}
-.info{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,6vw,84px);padding:36px 0 6px;margin-top:clamp(40px,6vw,74px);border-top:1px solid var(--line)}
-h2{font-size:28px;letter-spacing:-.025em;margin-bottom:8px;line-height:1.28}
-.info p{color:var(--muted)}
-footer{border-top:1px solid var(--line)}
-@media(max-width:820px){.hero{grid-template-columns:1fr;gap:32px}.lead,.note{max-width:60ch}.wrap{width:min(88%,620px)}}
-@media(max-width:580px){.info{grid-template-columns:1fr}.bar,.status,.row,summary{padding-inline:15px}.bar{font-size:13px}.bar small{display:none}.row{align-items:flex-start;flex-direction:column}.status{font-size:11px}.label{order:-1}header,footer{gap:8px}}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9O3KM8O8iU/YBdXR5mJtZmaL1NsNL2jknuegqgzlA0='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>oss-triage · GitHub PR and issue inspector</title>
+<meta name="description" content="Inspect public GitHub pull requests and issues. Find failed checks, reviewer decisions, assignees and related pull requests without signing in.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
+<style>* { box-sizing:border-box }
+:root {
+  --ink:#172925; --body:#324641; --muted:#596c67; --line:#dce4e0; --light:#ebefed;
+  --green:#06694f; --pale:#e9f6ef; --red:#aa3636; --amber:#8b570a;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  color:var(--ink); background:#f6f8f6; -webkit-font-smoothing:antialiased;
+}
+body,h1,h2,h3,h4,p,ol,ul { margin:0 }
+body { min-width:280px; font-size:15px; line-height:1.5 }
+[hidden],.symbols { display:none!important }
+.small { display:none }
+.sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0 }
+a { color:var(--green); text-decoration:none }
+a:hover { text-decoration:underline; text-underline-offset:3px }
+button,select,input,textarea { font:inherit; color:inherit }
+button,select,summary { cursor:pointer }
+button,input,select { border:0; background:none; padding:0 }
+button { text-align:inherit; white-space:nowrap }
+button:disabled { cursor:progress; opacity:.68 }
+button,a,select { -webkit-tap-highlight-color:transparent }
+:focus-visible { outline:3px solid #138668; outline-offset:3px }
+code { font: .92em/1.4 var(--mono); overflow-wrap:anywhere }
+.icon { flex:none; width:17px; height:17px; vertical-align:middle; display:inline-block; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round }
+.wrap { width:min(100% - 88px,1020px); margin-inline:auto }
+.bar,.brand,nav,.btn,.plain,.chip,.intro,.helpers,.examples,.privacy,.topline,.caption,.actions,.meta,.panel-head,.tabs,.tab,.row,.state,.box-title,.info-line,.counter,.snippet,footer,.tag,.identity,.step-title,.review-detail { display:flex; align-items:center }
+.btn,.plain,.chip,.brand,.privacy,.tag,.state,.step-title,footer a { display:inline-flex; align-items:center; gap:8px; font-weight:560 }
+.btn,.chip,.plain { justify-content:center; font-size:14px; line-height:1.25; transition:background .14s,border-color .14s,color .14s }
+.plain { color:var(--body); padding:7px 2px }
+.plain:hover { color:var(--green) }
+.btn,.chip { background:white; border:1px solid #d3ded8; color:var(--body); padding:0 13px; min-height:37px; border-radius:9px }
+.btn:hover,.chip:hover { background:#f1f7f4; border-color:#adc5bb; text-decoration:none }
+.btn.primary { background:var(--green); color:white; border:1px solid #05644d; gap:10px; padding:0 22px; min-height:44px; font-size:15px; font-weight:600; box-shadow:0 2px 3px #092a1d13 }
+.btn.primary:hover { background:#05533f }
+header { background:#fff; border-bottom:1px solid var(--line) }
+.bar,footer,.intro,.helpers,.topline,.panel-head { justify-content:space-between }
+.bar { height:72px }
+.brand { font-size:23px; letter-spacing:-.95px; font-weight:700; color:#122d26; gap:10px }
+.brand:hover { text-decoration:none }
+nav { gap:26px }
+.intro { padding:44px 0 22px; gap:20px; position:relative }
+.intro h1 { line-height:1.14; font-weight:680; font-size:clamp(32px,4.15vw,44px); letter-spacing:-.039em }
+.intro h1 span { white-space:nowrap }
+.intro p { font-size:17px; line-height:1.45; color:var(--muted); margin-top:10px; letter-spacing:-.18px }
+.graph { width:26%; max-width:266px; margin-top:-2px; margin-bottom:-6px; margin-right:4px }
+#inspect { background:white; display:flex; align-items:center; gap:13px; border:1px solid #cad8d1; padding:7px 7px 7px 19px; border-radius:14px; box-shadow:0 1px 2px #12362408,0 5px 15px #143e2e06 }
+#inspect:focus-within { border-color:#248269; box-shadow:0 0 0 3px #cae9dc }
+#inspect:has(input[aria-invalid=true]) { border-color:#b74946 }
+#inspect .chain { width:22px; height:22px; color:#61776e }
+#target { flex:1; min-width:0; height:42px; font-size:16px; outline:none }
+#target::placeholder { color:#6c7d76; opacity:1 }
+.clear { width:27px; height:34px }
+.clear .icon { width:20px; height:20px }
+#submit .icon { width:19px; height:19px; stroke-width:2 }
+.helpers { gap:12px; margin-top:14px; color:var(--muted); font-size:13px }
+.examples { gap:8px }
+.examples>span { margin-right:3px }
+.chip { gap:6px; color:#465c53; min-height:30px; border-radius:16px; font-weight:540; padding:0 11px; font-size:13px }
+.chip[aria-pressed=true] { background:#e6f3ec; border-color:#b7dacb; color:#075e49 }
+.chip .icon,.privacy .icon { width:15px; height:15px }
+.privacy { font-weight:450; gap:6px }
+#error,.warning { background:#fffaed; border:1px solid #efd9a5; color:#6b4308; border-radius:10px; margin-top:18px; padding:13px 16px; font-size:14px; overflow-wrap:anywhere }
+.warning { margin:0 26px 18px }
+#error button { margin-left:10px; text-decoration:underline; color:inherit }
+#report { background:#fff; border:1px solid #d6e0da; border-radius:17px; box-shadow:0 4px 10px #16352904,0 14px 34px #16352904; margin-top:28px; scroll-margin:16px; overflow:clip; min-height:100px }
+#report:empty { display:none }
+#report:focus { outline:none }
+.overview { padding:23px 27px 22px }
+.topline,.identity,.meta,.actions,.review-detail { gap:12px; flex-wrap:wrap }
+.identity { min-width:0; gap:10px; color:var(--muted); font-size:14px; font-weight:520 }
+.caption { gap:7px; flex-wrap:wrap; overflow-wrap:anywhere; min-width:0 }
+.caption a,.caption b { color:var(--body); font-weight:600 }
+.number { font-family:var(--mono); font-size:13px; font-weight:500; color:var(--muted) }
+.tag { gap:5px; padding:4px 9px; border-radius:16px; font-size:12.5px; font-weight:600; line-height:1.4; color:#066049; background:#e4f6eb }
+.tag .icon { width:15px; height:15px; stroke-width:2.05 }
+.tag.closed { background:#ffebeb; color:var(--red) }
+.tag.merged { background:#f3eafe; color:#6639a3 }
+.tag.draft,.sample,.label { background:#f0f3f2; color:#52645d }
+.sample,.label { display:inline-block; font-size:12px; font-weight:530; border-radius:6px; padding:2px 8px }
+.label { max-width:100%; overflow-wrap:anywhere }
+.actions { gap:8px }
+.actions .btn { font-size:13px; min-height:34px; padding-inline:11px; border-radius:8px; gap:6px }
+.actions .icon { width:16px; height:16px }
+.actions .refresh { padding:7px; min-width:34px }
+.overview h2 { font-size:24px; line-height:1.28; letter-spacing:-.64px; font-weight:660; margin:11px 0 10px; overflow-wrap:anywhere }
+.meta { gap:9px; color:var(--muted); font-size:13px }
+.meta .icon { width:16px; height:16px }
+.fromref { display:inline-flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; overflow-wrap:anywhere; color:#435e55 }
+.fromref code { font-size:12.5px }
+.meta .divider { height:13px; width:1px; background:#d7e1db; margin-inline:5px }
+.panels { display:grid; grid-template-columns:minmax(0,1fr) minmax(305px,33%); border-top:1px solid var(--line) }
+.panel { min-width:0; padding:0 26px 13px }
+.panel-head { border-bottom:1px solid var(--line); gap:14px; min-height:60px; scroll-margin-top:12px }
+.tabs { align-self:stretch; gap:24px; min-height:59px }
+.tab { gap:7px; color:var(--muted); font-size:14px; font-weight:580; border-bottom:2px solid transparent; padding-top:2px; margin-bottom:-1px }
+.tab:hover,.tab[aria-pressed=true] { color:var(--green) }
+.tab[aria-pressed=true] { border-bottom-color:var(--green) }
+.counter { min-width:21px; height:20px; padding:0 6px; justify-content:center; background:#edf0ef; color:#485d55; font-size:12px; border-radius:7px; font-weight:570 }
+.tab[aria-pressed=true] .counter { background:#e5f3eb; color:var(--green) }
+.filter { display:inline-flex; align-items:center; color:#465e55; position:relative; font-weight:520; font-size:13px; border:1px solid var(--line); border-radius:8px }
+.filter .icon { width:15px; height:15px; position:absolute; right:7px; pointer-events:none }
+.job-filter { display:block; width:100%; padding:8px 12px; margin:13px 0 2px; font-size:14px; border:1px solid #cad8d1; border-radius:8px; color:var(--ink) }
+.job-filter::placeholder { color:var(--muted) }
+.linked { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+.linked .row { flex:1; min-width:160px }
+.linked .btn { font-size:13px; min-height:32px; color:var(--green); padding:0 10px; gap:4px }
+.linked .icon { width:15px; height:15px }
+.return { align-self:flex-start; font-size:13px; padding:0 0 14px; color:var(--green); max-width:100%; white-space:normal; overflow-wrap:anywhere }
+.return .icon { transform:rotate(180deg) }
+select { appearance:none; -webkit-appearance:none; min-height:31px; padding:4px 26px 4px 9px; border-radius:7px; background:white }
+ul,ol { list-style:none; padding:0 }
+.results>li+li { border-top:1px solid var(--light) }
+.row { padding:11px 0; gap:12px; min-height:51px; font-size:14px; font-weight:500; color:var(--body); line-height:1.4 }
+a.row:hover { color:var(--green); background:#f7faf8; text-decoration:none; box-shadow:8px 0 #f7faf8,-8px 0 #f7faf8 }
+a.row:focus-visible { outline-offset:0 }
+.row-name { flex:1; min-width:0; overflow-wrap:anywhere }
+.row-name small { display:block; font-size:12px; font-weight:420; color:var(--muted); margin-top:3px }
+.mark { flex:none; width:19px; height:19px; display:grid; place-items:center; color:#718079 }
+.mark .icon { height:20px; width:20px; stroke-width:2.1 }
+.mark.solid { width:17px; height:17px; border-radius:50%; margin:1px; color:white }
+.solid .icon { width:14px; height:14px; stroke-width:2.9 }
+.good { color:#08714f }
+.bad { color:#b43336 }
+.wait { color:var(--amber) }
+.dim { color:var(--muted) }
+.mark.solid.good { background:#159469 }
+.mark.solid.bad { background:#cf4449 }
+.mark.wait { color:#b57a19 }
+.state { font-size:13px; font-weight:530; line-height:1.3; text-align:right; max-width:39%; overflow-wrap:anywhere; flex-shrink:0 }
+.jump { width:15px; height:15px; color:#6d8078 }
+.empty,.review-detail { padding:20px 0; font-size:14px; color:var(--muted); overflow-wrap:anywhere }
+.review-detail { font-size:13px; padding:12px 0; border-top:1px solid var(--light) }
+aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line); min-width:0 }
+.box-title { gap:8px; font-size:16px; font-weight:650; letter-spacing:-.25px; line-height:1.3; margin-bottom:21px }
+.meter { border-bottom:1px solid var(--line); padding-bottom:17px; margin-bottom:17px }
+.meter p { display:flex; justify-content:space-between; align-items:baseline; font-size:13px; color:var(--muted); gap:6px; flex-wrap:wrap }
+.meter strong { color:var(--ink); font-weight:620; font-size:14px }
+.track { margin-top:9px; height:6px; border-radius:5px; display:flex; gap:3px; overflow:hidden }
+.track i { background:#b2bfbb; min-width:3px }
+.track .good { background:#269774 }
+.track .wait { background:#dfaa48 }
+.track .bad { background:#d95859 }
+.step { display:grid; grid-template-columns:24px minmax(0,1fr); column-gap:12px; align-items:start }
+.step+.step { margin-top:21px }
+.step-num { grid-column:1; grid-row:1/4; background:#e5f1ea; color:var(--green); width:24px; height:24px; display:grid; place-content:center; border-radius:50%; font-size:12px; font-weight:650 }
+.step-title { font-size:14px; font-weight:640; letter-spacing:-.06px; line-height:1.45; margin-top:1px; overflow-wrap:anywhere }
+.step p { color:var(--muted); font-size:13.5px; margin:4px 0 5px; line-height:1.48; overflow-wrap:anywhere }
+.step .plain { justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
+.step .plain:hover { text-decoration:underline; text-underline-offset:3px }
+.step .icon { width:15px; height:15px }
+.loading { padding:48px 24px; text-align:center; color:var(--muted); display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:12px }
+.spinner { width:20px; height:20px; border-radius:50%; border:2px solid #b6d0c6; border-top-color:var(--green); animation:turn .9s linear infinite }
+@keyframes turn { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { * { transition:none!important; animation:none!important } }
+footer { padding:22px 0 30px; font-size:13px; color:var(--muted); flex-wrap:wrap; gap:8px }
+footer a { font-weight:550; gap:1px }
+footer .icon { width:15px; height:15px }
+footer .plain { font-size:13px; font-weight:450; color:inherit }
+dialog { color:var(--ink); background:white; padding:29px; border:1px solid var(--line); width:min(92%,510px); max-height:87dvh; border-radius:16px; box-shadow:0 12px 80px #0f291f30 }
+dialog::backdrop { background:#0d211e66; backdrop-filter:blur(3px) }
+dialog h2 { letter-spacing:-.6px; font-size:23px; margin-right:30px; line-height:1.3 }
+dialog h3 { font-size:15px; margin-top:18px }
+dialog p { color:var(--muted); font-size:14px; margin:9px 0 14px; line-height:1.6 }
+dialog a { text-decoration:underline }
+dialog .btn { text-decoration:none }
+dialog .close { position:absolute; top:16px; right:16px; width:36px; height:36px; border-radius:8px }
+.close:hover { background:var(--pale) }
+.close .icon { width:21px; height:21px }
+dialog .fine,dialog details { font-size:12.5px; color:var(--muted) }
+dialog details { margin-top:16px }
+.hash { display:block; padding-top:8px }
+.snippet { background:#19352e; color:white; border-radius:8px; padding:8px 11px 8px 15px; gap:10px; justify-content:space-between }
+.snippet code { font-size:13px; min-width:0 }
+.snippet .plain { color:#daefe5; padding-inline:4px }
+textarea { width:100%; padding:10px; font-size:14px }
+@media(max-width:900px){
+  .wrap { width:calc(100% - 56px) }
+  .panels { grid-template-columns:minmax(0,1fr) 290px }
+  .panel { padding-inline:20px }
+  .overview { padding-inline:21px }
+  aside { padding-inline:19px }
+  .tabs { gap:16px }
+}
+@media(max-width:760px){
+  .wrap { width:min(100% - 36px,624px) }
+  .graph { display:none }
+  .intro { padding:30px 0 19px }
+  .intro h1 { font-size:clamp(28px,5vw,35px) }
+  .intro p { font-size:16px; margin-top:8px }
+  .panels { display:flex; flex-direction:column }
+  aside { order:-1; border:0; border-bottom:1px solid var(--line); padding-block:16px }
+  .box-title { font-size:15px; margin-bottom:13px }
+  .step+.step { margin-top:13px }
+  .step { column-gap:9px }
+  .step p { margin:3px 0 1px }
+  .helpers { margin-top:12px }
+  .tabs { gap:19px; min-height:53px }
+  .meter { padding-bottom:13px; margin-bottom:12px }
+  .job-filter { font-size:16px }
+  .panel-head { min-height:54px }
+  .overview h2 { font-size:22px }
+  .btn,.chip { min-height:36px }
+  .bar { height:62px }
+  nav { gap:14px }
+}
+@media(max-width:570px){
+  .wide,.privacy { display:none!important }
+  .small { display:inline }
+  .brand { font-size:20px; gap:7px }
+  .brand>svg { width:30px; height:30px }
+  .bar .btn { padding-inline:10px }
+  .bar .icon { width:16px; height:16px }
+  .intro h1 { font-size:30px; text-wrap:balance }
+  .intro p.small { display:block; font-size:14px }
+  .intro p { font-size:15px }
+  #inspect { gap:6px; padding:5px 5px 5px 11px; border-radius:11px }
+  #target { font-size:16px; height:38px }
+  #submit { min-height:40px; font-size:14px; padding-inline:14px; gap:5px }
+  #submit .icon { display:none }
+  #inspect .chain { width:18px; height:18px }
+  .clear { width:22px }
+  .examples { gap:6px; flex-wrap:wrap }
+  .examples>span { margin-right:1px; font-size:12px }
+  .chip { min-height:34px; font-size:12px; padding:0 10px; gap:4px }
+  #report { margin-top:21px; border-radius:13px }
+  .overview { padding:16px; display:flex; flex-direction:column; position:relative }
+  .overview h2 { font-size:21px; margin:11px 0; letter-spacing:-.4px }
+  .actions { margin-top:1px }
+  .topline { gap:8px; display:contents }
+  .topline .actions { order:4; padding-top:13px }
+  .identity { gap:7px; font-size:13px }
+  .sample { font-size:11px; padding:2px 6px }
+  .tag { padding:3px 7px; font-size:12px }
+  .meta { gap:7px }
+  .fromref code { font-size:11.75px }
+  .refs { max-width:100%; flex-wrap:nowrap }
+  .refs code { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0 }
+  .refs code:last-child { max-width:46%; flex-shrink:0 }
+  .meta .divider { display:none }
+  .meta { column-gap:12px }
+  .panel { padding:0 15px 7px }
+  .panel-head { flex-wrap:wrap; gap:5px; padding-right:0 }
+  .tabs { gap:15px; min-height:49px }
+  .tab { font-size:13px; gap:5px }
+  .counter { min-width:18px; height:18px; padding:0 4px; font-size:11.5px }
+  .filter { font-size:12px; margin:5px 0 }
+  .filter select { padding-inline:7px 22px }
+  .filter .icon { right:5px }
+  .row { font-size:13px; gap:8px }
+  .state { font-size:12px }
+  .linked { gap:0; padding-bottom:10px; align-items:flex-start }
+  .linked .row { flex:1 0 100% }
+  .linked .btn { margin-left:26px }
+  .warning { margin:0 16px 16px }
+  aside { padding:15px 16px }
+  dialog { padding:24px 20px }
+  footer { padding-block:16px }
+}
+@media(max-width:374px){
+  .wrap { width:calc(100% - 28px) }
+  nav { gap:8px }
+  .bar .plain .icon { display:none }
+  .examples>span { font-size:0 }
+  .examples>span::after { content:"Try"; font-size:12px }
+  .intro h1 { font-size:27px }
+  .panel-head { flex-wrap:wrap }
+  .tabs { gap:12px }
+  .tab { font-size:12.5px }
+  .counter { font-size:11px }
+  .filter { font-size:11.5px }
+}
+@media(max-width:320px){
+  .brand { font-size:18px }
+  .brand>svg { width:26px; height:26px }
+  .bar .btn { font-size:13px; padding-inline:7px }
+  .tab { min-height:40px }
+  .panel-head { padding-bottom:3px }
+  .intro h1 { font-size:25px }
+  .meta .divider { display:none }
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header><a href="https://larryhu0217.github.io/LarryHu0217/">Liang Hu</a><span>Developer tools</span></header>
-<main>
-<section class="hero" aria-labelledby="product">
-<div>
-<p class="eyebrow">GitHub CLI companion</p>
-<h1 id="product">oss-triage</h1>
-<p class="lead">See which pull requests need your attention and check whether someone is already working on an issue.</p>
-<p class="note">I’m developing this read-only tool for contributors who work across several repositories. It runs in a terminal. The example here uses fictional data.</p>
-</div>
-<figure>
-<div class="window">
-<div class="bar"><code><b aria-hidden="true">$</b> oss-triage --demo prs</code><small>Offline demo</small></div>
-<div class="status"><span>2 pull requests</span><span>1 flagged · 1 draft</span></div>
-<div class="row">
-<div><small>example/widgets #7</small><p>Handle a missing locale</p></div><span class="label flag">Inspect</span>
-<small>CI failed · Changes requested · 1 unresolved thread</small>
-</div>
-<div class="row">
-<div><small>example/calendar #29</small><p>Support ISO dates</p></div><span class="label">Draft</span>
-<small>CI passed · No unresolved threads</small>
-</div>
-<details><summary>Show terminal output excerpt</summary><pre>example/widgets#7  [open]  Handle a missing locale
-  1111111  CI FAILURE  MERGEABLE/UNSTABLE  review CHANGES_REQUESTED  unresolved 1
-  https://github.com/example/widgets/pull/7
-  inspect unstable, ci_failure, unresolved_threads, changes_requested
-
-example/calendar#29  [draft]  Support ISO dates
-  2222222  CI SUCCESS  MERGEABLE/DRAFT  review NONE  unresolved 0
-  https://github.com/example/calendar/pull/29
-</pre></details>
-</div>
-<figcaption>Start with #7. Read the open review thread and inspect the failing job before changing code.</figcaption>
-</figure>
-</section>
-<section class="info" aria-label="How the tool works">
-<div><h2>Before you start an issue</h2>
-<p>Check the issue’s status, assignees and links to pull requests. A missing link can’t rule out work in progress, so search the repository before starting a fix.</p></div>
-<div><h2>What the tool reads</h2>
-<p>Live checks use your local <a href="https://cli.github.com/">GitHub CLI</a> session to query GitHub’s GraphQL API. The tool reads review threads and check results. It doesn’t post comments, rerun jobs or merge pull requests.</p></div>
-</section>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+  <symbol id="i-pull" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M19 16.5V9a4 4 0 0 0-4-4h-3m3-3-3 3 3 3"/><circle cx="19" cy="19" r="2.5"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.5 4.3L19 7.4"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.4 2"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="m8 16 8-8m-6 0 3.4-3.4a4.25 4.25 0 1 1 6 6L16 14m-2 2-3.4 3.4a4.25 4.25 0 1 1-6-6L8 10"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 4.5v14C6 18 9 18 12 20c3-2 6-2 10-1.5v-14C18 4 15 4 12 6Zm0 0v14"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m8.7 11.7 2.2 2.2 4.6-4.6"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 15V3m0 12c0-7 12 1 12-6"/></symbol>
+  <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M2 12h5m10 0h5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.7 6"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-7 16-7 16 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.4"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8m-8 4h5"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./index.html" aria-label="oss-triage home">
+      <svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#086753"/>
+        <g stroke="#fff" stroke-width="2.3" stroke-linecap="round" fill="none">
+          <path d="M11.5 11v14m.1-2C11.6 15 24 21 24 11"/>
+          <circle cx="11.5" cy="25" r="2.6" fill="#086753"/><circle cx="11.5" cy="10" r="2.6" fill="#086753"/>
+        </g>
+        <circle cx="24" cy="10" r="3.8" fill="#c6f199"/>
+      </svg>oss-triage
+    </a>
+    <nav aria-label="Help">
+      <button class="plain" data-dialog="guide"><svg class="icon"><use href="#i-guide"/></svg><span class="wide">How it works</span><span class="small">Guide</span></button>
+      <button class="btn" data-dialog="cli"><svg class="icon"><use href="#i-terminal"/></svg><span class="wide">Get the CLI</span><span class="small">CLI</span></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section aria-labelledby="heading">
+    <div class="intro">
+      <div>
+        <h1 id="heading">Check a <span class="wide">pull request</span><span class="small">PR</span> or issue</h1>
+        <p class="wide">See what needs attention on GitHub and what to do next.</p>
+        <p class="small">Public GitHub links · Read-only · No sign-in</p>
+      </div>
+      <svg class="graph" viewBox="0 0 285 104" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.15" fill="#b9d3c7"/></pattern>
+          <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".27" stop-color="white"/><stop offset=".85" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+          <mask id="mask"><path d="M0 0h285v104H0z" fill="url(#fade)"/></mask>
+        </defs>
+        <rect width="285" height="104" fill="url(#grid)" mask="url(#mask)" opacity=".67"/>
+        <g fill="none" stroke-linecap="round" stroke-width="2.6">
+          <path d="M2 57h58" stroke="#a4cfc1" stroke-dasharray="2 7"/>
+          <path d="M60 57h178" stroke="#51a88c"/>
+          <path d="M60 57c29 0 22-34 53-34h32c30 0 25 34 56 34" stroke="#148568"/>
+          <path d="M98 57c29 0 18 28 50 28h51" stroke="#d48c38"/>
+          <path d="M238 57h41" stroke="#94bfad" stroke-dasharray="2 7"/>
+          <g fill="#fff" stroke="#329277"><circle cx="60" cy="57" r="5.5"/><circle cx="137" cy="57" r="5.5"/><circle cx="199" cy="57" r="5.5"/></g>
+          <circle cx="125" cy="23" r="11.2" fill="#e6f5ec" stroke="#188263"/>
+          <path d="m120 23 3.5 3.5 6-7" stroke="#188263" stroke-linejoin="round"/>
+          <circle cx="199" cy="85" r="8" fill="#fff3dc" stroke="#ce8428"/><path d="M199 81v5" stroke="#bf771f"/>
+          <circle cx="238" cy="57" r="21.5" fill="#deefe5" stroke="none"/>
+          <circle cx="238" cy="57" r="15.8" fill="#087557" stroke="none"/>
+          <path d="m231 57 4.6 4.7 9-10" stroke="white" stroke-linejoin="round" stroke-width="3"/>
+        </g>
+      </svg>
+    </div>
+    <form id="inspect" novalidate>
+      <label class="sr" for="target">Public GitHub pull request or issue link</label>
+      <svg class="icon chain" aria-hidden="true"><use href="#i-link"/></svg>
+      <input id="target" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="Paste a public GitHub URL or owner/repo#123" aria-describedby="hint" enterkeyhint="go">
+      <button class="plain clear" id="clear" aria-label="Clear link" type="button" hidden><svg class="icon"><use href="#i-fail"/></svg></button>
+      <button class="btn primary" type="submit" id="submit">Inspect <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </form>
+    <div class="helpers">
+      <div class="examples"><span>Try an example</span>
+        <button class="chip" data-sample="pull" aria-pressed="true"><svg class="icon"><use href="#i-pull"/></svg>Pull request</button>
+        <button class="chip" data-sample="issues" aria-pressed="false"><svg class="icon"><use href="#i-issue"/></svg>Issue</button>
+      </div>
+      <span class="privacy" id="hint"><svg class="icon"><use href="#i-shield"/></svg>Read-only · No sign-in</span>
+    </div>
+    <p class="sr" id="notice" role="status" aria-live="polite"></p>
+    <div id="error" role="alert" hidden></div>
+  </section>
+  <section id="report" aria-label="Inspection result" aria-busy="false" tabindex="-1">
+    <noscript>Turn on JavaScript to inspect a public GitHub link or try the offline examples.</noscript>
+  </section>
 </main>
-<footer><span>oss-triage · In development</span><a href="https://github.com/LarryHu0217">Liang Hu on GitHub</a></footer>
-</div>
+<footer class="wrap">
+  <span>Built by <a href="https://github.com/LarryHu0217" target="_blank" rel="noopener noreferrer">Liang Hu <svg class="icon"><use href="#i-external"/></svg></a></span>
+  <button class="plain" data-dialog="guide">Data &amp; privacy</button>
+</footer>
+
+<dialog id="guide" aria-labelledby="guide-title">
+  <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
+  <h2 id="guide-title">How it works</h2>
+  <p>Paste a public GitHub link and select <strong>Inspect</strong>. You can also enter <code>owner/repo#123</code>. Try an example to explore with fictional data offline.</p>
+  <h3>Pull requests</h3>
+  <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. Reviews on earlier commits are labeled. GitHub’s branch rules and unresolved threads still need a separate check before merging.</p>
+  <h3>Issues</h3>
+  <p>See assignees and pull requests mentioned in the timeline. Select Inspect next to a PR to check it here. An unlinked PR can still exist, so search the repository before starting work.</p>
+  <h3>Data &amp; privacy</h3>
+  <p>Live inspection sends the repository name and item number directly to GitHub’s public API without login credentials. Submit public links only. This page stores no search history and makes no changes on GitHub.</p>
+  <p>Results are a snapshot. Use refresh to check again. A busy repository may exceed the three-page limit per list. The page flags unavailable data.</p>
+</dialog>
+<dialog id="cli" aria-labelledby="cli-title">
+  <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
+  <h2 id="cli-title">Check CI in your terminal</h2>
+  <p>Use <strong>oss-triage-checks</strong> to verify an exact commit, require specific jobs or export JSON. The CLI checks pull requests only.</p>
+  <a class="btn primary" download="oss-triage-checks-0.1.0.zip" id="download" href="data:application/zip;base64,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"><svg class="icon"><use href="#i-download"/></svg>Download CLI · 13 KB</a>
+  <p class="fine">v0.1.0 · Python 3.9+ · macOS or Linux</p>
+  <h3>1. Try it offline</h3>
+  <p>Unzip the download, open the extracted directory in a terminal, then run the demo. It includes a failed check and exits with code 2.</p>
+  <div class="snippet"><code>python3 pr_checks.py --demo pr</code><button class="plain" data-code aria-label="Copy demo command"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+  <h3>2. Check a live PR</h3>
+  <p>Sign in with <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> (<code>gh</code>) first. Replace the sample with your own PR. Add <code>--json</code> for scripts.</p>
+  <div class="snippet"><code id="cli-example">python3 pr_checks.py pr 'litestar-org/polyfactory#945' --all</code><button class="plain" data-code aria-label="Copy live command"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+  <details><summary>Verify the ZIP · SHA-256</summary><code class="hash">6fb3ae4ecc9b9ef3553604f6f359f21ddf77425fd4145b4c0b6e7e7bc443d49d</code></details>
+  <div class="sr" id="cli-notice" role="status"></div>
+</dialog>
+<dialog id="fallback" aria-labelledby="copy-title">
+  <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
+  <h2 id="copy-title">Copy text</h2><p>Copy the selected text using your device’s copy command.</p>
+  <textarea aria-label="Text to copy" rows="8" readonly></textarea>
+</dialog>
+<script>/* One bounded, anonymous snapshot of a public GitHub pull request or issue. */
+const Triage = (() => {
+  "use strict";
+  const host = "https://api.github.com/repos/";
+  const maxPages = 3;
+  const fullSha = /^[0-9a-f]{40}$/;
+  const name = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i;
+  const invalid = "Paste a public GitHub pull request or issue URL, or use owner/repo#123.";
+  class Problem extends Error {}
+  function ensure(condition, message = "GitHub returned incomplete data. Try again or check the link on GitHub.") {
+    if (!condition) throw new Problem(message);
+  }
+
+  function parse(input) {
+    const value = input.trim();
+    const compact = /^([^#]+)#([1-9]\d{0,9})$/.exec(value);
+    const link = /^(?:https:\/\/)?github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/([1-9]\d{0,9})(?:\/(?:checks|files|commits|changes))?\/?(?:[?#][^\s]*)?$/i.exec(value);
+    ensure(compact || link, invalid);
+    const repo = (compact || link)[1];
+    const number = Number(compact ? compact[2] : link[3]);
+    ensure(name.test(repo) && !/\/\.{1,2}$/.test(repo) && number <= 2147483647, invalid);
+    const kind = link && link[2].toLowerCase() === "pull" ? "pull" : "issues";
+    return { repo, number, kind, url: "https://github.com/" + repo + "/" + kind + "/" + number };
+  }
+
+  function message(err) {
+    return err instanceof Problem ? err.message : "Couldn’t reach GitHub. Check your connection or try an example.";
+  }
+
+  async function github(path, signal) {
+    const response = await fetch(host + path, {
+      method: "GET", credentials: "omit", cache: "no-store", redirect: "error",
+      referrerPolicy: "no-referrer", signal, headers: { Accept: "application/vnd.github+json" }
+    });
+    const code = response.status;
+    if (code === 429 || (code === 403 && response.headers.get("x-ratelimit-remaining") === "0")) {
+      const reset = Number(response.headers.get("x-ratelimit-reset")) * 1000;
+      const when = reset > Date.now() && reset < Date.now() + 86400000
+        ? " after " + new Date(reset).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : " later";
+      throw new Problem("GitHub’s public request limit was reached. Try again" + when + " or use the CLI.");
+    }
+    if (code === 404) throw new Problem("GitHub couldn’t find that public item. Check the link and repository visibility.");
+    if (code === 403 || code === 401) throw new Problem("GitHub denied access. Only publicly readable data is available here.");
+    ensure(response.ok, "GitHub returned HTTP " + code + ". Please try again later.");
+    return { body: await response.json(), next: /rel="next"/.test(response.headers.get("link") || "") };
+  }
+
+  // Construct every page locally. Never follow a URL supplied by an API response.
+  async function list(path, signal, key, sha) {
+    const rows = [], seen = new Set();
+    let total;
+    for (let page = 1; page <= maxPages; page++) {
+      const {body, next} = await github(path + (path.includes("?") ? "&" : "?") + "per_page=100&page=" + page, signal);
+      if (sha) ensure(body.sha === sha, "GitHub returned statuses for a different commit.");
+      const batch = key ? body[key] : body;
+      ensure(Array.isArray(batch) && batch.length <= 100);
+      if (key) {
+        if (page === 1) total = body.total_count;
+        ensure(Number.isSafeInteger(total) && total >= 0 && total === body.total_count);
+      }
+      for (const row of batch) {
+        ensure(row && typeof row === "object");
+        // Some issue timeline events have no ID. A referenced PR is deduplicated below.
+        if (key || path.endsWith("/reviews")) {
+          ensure(Number.isSafeInteger(row.id) && !seen.has(row.id));
+          seen.add(row.id);
+        }
+        rows.push(row);
+      }
+      if (!next) {
+        ensure(!key || rows.length === total, "Results changed during the check. Please refresh.");
+        return rows;
+      }
+      ensure(batch.length > 0);
+    }
+    throw new Problem("More than three pages of results. Open GitHub to inspect the full list.");
+  }
+
+  function text(value) {
+    ensure(typeof value === "string" && value.trim().length > 0);
+    return value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ");
+  }
+  function checkState(value) {
+    if (value === "success") return "Passed";
+    if (value === "cancelled") return "Cancelled";
+    if (value === "timed_out") return "Timed out";
+    if (value === "action_required") return "Action required";
+    if (["failure", "error", "startup_failure", "stale"].includes(value)) return "Failed";
+    if (["queued", "in_progress", "waiting", "pending", "requested"].includes(value)) return "Pending";
+    if (value === "skipped") return "Skipped";
+    if (value === "neutral") return "Neutral";
+    return "Unknown";
+  }
+
+  const failed = row => ["Failed", "Timed out", "Action required", "Cancelled"].includes(row.state);
+  const rank = row => failed(row) ? 0 : row.state === "Pending" ? 1 : row.state === "Passed" ? 3 : 2;
+
+  function run(row, pr) {
+    ensure(row.head_sha === pr.sha, "One of the jobs belongs to another commit.");
+    const state = row.status === "completed"
+      ? checkState(row.conclusion)
+      : checkState(row.status) === "Pending" ? "Pending" : "Unknown";
+    const path = "https://github.com/" + pr.repo + "/actions/runs/";
+    const job = typeof row.html_url === "string" &&
+      row.html_url.toLowerCase().startsWith(path.toLowerCase()) &&
+      /^\d+\/job\/\d+$/.test(row.html_url.slice(path.length));
+    return { name: text(row.name), state,
+      url: job ? row.html_url : pr.url + "/checks?check_run_id=" + row.id };
+  }
+
+  function reviews(rows, pr) {
+    // A later comment does not supersede a formal decision by the same reviewer.
+    const byReviewer = new Map();
+    const labels = {APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested",
+                    DISMISSED: "Dismissed", COMMENTED: "Commented"};
+    for (const row of rows) {
+      if (row.state === "PENDING") continue;
+      const login = row.user?.login ? "@" + text(row.user.login) : "Deleted user";
+      const key = row.user?.id ?? row.user?.login ?? "removed-" + row.id;
+      if (row.state === "COMMENTED" && byReviewer.has(key)) continue;
+      byReviewer.set(key, {
+        name: login, state: Object.hasOwn(labels, row.state) ? labels[row.state] : "Unknown",
+        detail: !row.commit_id ? "Commit unknown" : row.commit_id === pr.sha ? "Current commit" : "Earlier commit",
+        url: pr.url + "#pullrequestreview-" + row.id
+      });
+    }
+    return [...byReviewer.values()].sort((a, b) =>
+      Number(b.state === "Changes requested") - Number(a.state === "Changes requested"));
+  }
+
+  function references(events) {
+    const linked = new Map();
+    for (const event of events) {
+      const issue = event.source?.issue;
+      if (event.event !== "cross-referenced" || !issue?.pull_request) continue;
+      const pr = parse(String(issue.html_url));
+      ensure(pr.kind === "pull");
+      const state = issue.pull_request.merged_at ? "Merged" :
+        issue.state === "closed" ? "Closed" : issue.state === "open" ? "Open" : "Unknown";
+      linked.set(pr.url, {name: text(issue.title), state, detail: pr.repo + " #" + pr.number, url: pr.url});
+    }
+    return [...linked.values()].sort((a,b) => Number(b.state === "Open") - Number(a.state === "Open"));
+  }
+
+  async function read(target, signal) {
+    const {repo, number} = target;
+    const issues = repo + "/issues/" + number, pulls = repo + "/pulls/" + number;
+    const gaps = [];
+    async function part(label, request) {
+      try { return await request(); }
+      catch (err) {
+        if (signal.aborted) throw err;
+        gaps.push(label + " unavailable. " + message(err));
+        return [];
+      }
+    }
+
+    if (target.kind === "issues") {
+      const issue = (await github(issues, signal)).body;
+      ensure(issue.number === number);
+      if (!issue.pull_request) {
+        ensure(Array.isArray(issue.assignees) && ["open", "closed"].includes(issue.state));
+        const linked = await part("Related PRs", async () => references(await list(issues + "/timeline", signal)));
+        return {...target, title: text(issue.title), status: issue.state === "closed" ? "Closed" : "Open",
+          labels: (issue.labels || []).map(item => text(item.name)),
+          people: issue.assignees.map(item => ({ name: "@" + text(item.login), state: "Assigned" })),
+          linked, gaps};
+      }
+    }
+
+    const first = (await github(pulls, signal)).body;
+    ensure(first.number === number && fullSha.test(first.head?.sha) && ["open", "closed"].includes(first.state));
+    const pr = {...target, kind: "pull", url: "https://github.com/" + repo + "/pull/" + number,
+      sha: first.head.sha, gaps};
+    const commit = repo + "/commits/" + pr.sha;
+    const [runs, statuses, people] = await Promise.all([
+      part("Check runs", async () => (await list(commit + "/check-runs?filter=latest", signal, "check_runs"))
+        .map(row => run(row, pr))),
+      part("Commit statuses", async () => (await list(commit + "/status", signal, "statuses", pr.sha))
+        .map(row => ({ name: text(row.context), state: checkState(row.state), url: pr.url + "/checks" }))),
+      part("Reviews", async () => reviews(await list(pulls + "/reviews", signal), pr))
+    ]);
+    const latest = (await github(pulls, signal)).body;
+    ensure(["open", "closed"].includes(latest?.state));
+    ensure(latest.number === number && latest.head?.sha === pr.sha,
+      "The pull request changed during inspection. Inspect again to check the new commit.");
+    const status = latest.merged_at ? "Merged" : latest.state === "closed" ? "Closed" :
+      latest.draft ? "Draft" : "Open";
+    return {...pr, title: text(latest.title), status, branch: text(latest.head.ref), base: text(latest.base.ref),
+      conflict: latest.state === "open" && latest.mergeable === false,
+      checks: [...runs, ...statuses].sort((a,b) => rank(a) - rank(b)),
+      people, requested: [...(latest.requested_reviewers || []).map(p => "@" + text(p.login)),
+        ...(latest.requested_teams || []).map(t => text(t.slug))]};
+  }
+
+  function summary(item) {
+    const lines = [(item.sample ? "[Example] " : "") + item.repo + "#" + item.number +
+      " · " + item.title + " (" + item.status + ")"];
+    if (!item.sample) lines.push(item.url);
+    if (item.sha) lines.push("Head " + item.sha);
+    for (const gap of item.gaps) lines.push("Incomplete: " + gap);
+    if (item.kind === "pull") {
+      const jobs = item.checks;
+      lines.push(jobs.length ? jobs.filter(j => j.state === "Passed").length + "/" + jobs.length +
+        " reported checks passed" : "No check results available");
+      for (const job of jobs.filter(j => j.state !== "Passed")) lines.push("- " + job.name + " · " + job.state);
+      if (item.requested.length) lines.push("Review requested from " + item.requested.join(", "));
+      if (item.conflict) lines.push("GitHub reported merge conflicts.");
+    } else {
+      lines.push(item.linked.length + " PRs found in timeline references");
+      for (const row of item.linked) lines.push("- " + row.detail + " · " + row.name + " · " + row.state);
+    }
+    for (const person of item.people) {
+      lines.push(person.name + " · " + person.state + (person.detail ? " · " + person.detail : ""));
+    }
+    return lines.join("\n");
+  }
+  return { parse, read, summary, failed, message, Problem };
+})();
+if (typeof module !== "undefined") module.exports = Triage;
+
+(() => {
+  "use strict";
+  const $ = selector => document.querySelector(selector);
+  const report = $("#report"), target = $("#target"), submit = $("#submit");
+  const defaultCommand = $("#cli-example").textContent;
+  const examples = {
+    pull: { kind: "pull", sample: true, repo: "example/widgets", number: 7,
+      title: "Handle a missing locale in the date picker", status: "Open",
+      branch: "fix/locale-fallback", base: "main", sha: "1".repeat(40), gaps: [], requested: [],
+      checks: [
+        {name:"Unit tests (Python 3.9)", state:"Failed"},
+        {name:"Integration tests", state:"Pending"},
+        {name:"Unit tests (Python 3.12)", state:"Passed"},
+        {name:"Lint and formatting", state:"Passed"},
+        {name:"Build documentation", state:"Passed"}
+      ], people: [
+        {name:"@mira", state:"Changes requested", detail:"Current commit"},
+        {name:"@alex", state:"Approved", detail:"Earlier commit"}
+      ] },
+    issues: { kind: "issues", sample:true, repo:"example/widgets", number:42, status:"Open",
+      title:"Date picker crashes when the locale is missing", labels:["bug", "localization"],
+      people:[{name:"@jules", state:"Assigned"}], gaps:[],
+      linked:[
+        {name:"Handle a missing locale in the date picker", detail:"example/widgets #7", state:"Open", sample:true},
+        {name:"Document keyboard shortcuts", detail:"example/widgets #49", state:"Merged"}
+      ] }
+  };
+  let active = null, current = null, parentIssue = null, tab = "main", filter = "All checks";
+
+  // Remote text is always passed to textContent. Only local SVG identifiers are used.
+  function el(tag, cls, value) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (value !== undefined) n.textContent = value;
+    return n;
+  }
+  function icon(name, extra = "") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS(svg.namespaceURI, "use");
+    svg.setAttribute("class", "icon " + extra);
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+  }
+  function button(label, cls, click, graphic) {
+    const b = el("button", cls, label);
+    b.type = "button";
+    if (graphic) b.prepend(icon(graphic));
+    b.addEventListener("click", click);
+    return b;
+  }
+  function external(label, url, cls = "") {
+    const link = el("a", cls, label);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+  function announce(msg) { $("#notice").textContent = msg; }
+  function selected(kind) {
+    for (const b of document.querySelectorAll("[data-sample]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.sample === kind));
+    }
+  }
+  async function copy(value, origin) {
+    try {
+      await navigator.clipboard.writeText(value);
+      const prior = Array.from(origin.childNodes);
+      if (origin.disabled) return;
+      origin.disabled = true;
+      origin.replaceChildren(icon("check"), "Copied");
+      if ($("#cli").open) $("#cli-notice").textContent = "Command copied.";
+      else announce("Summary copied.");
+      setTimeout(() => { origin.replaceChildren(...prior); origin.disabled = false; }, 1700);
+    } catch {
+      const area = $("#fallback textarea");
+      area.value = value;
+      $("#fallback").showModal();
+      area.select();
+    }
+  }
+  function meta(item) {
+    const m = el("div", "meta");
+    if (item.kind === "pull") {
+      const branch = el("span","fromref refs");
+      branch.title = item.branch + " → " + item.base;
+      branch.append(icon("branch"),el("code","",item.branch),icon("arrow"),el("code","",item.base));
+      const commit = el("span","fromref");
+      commit.append(icon("commit"),el("code","",item.sha.slice(0,7)));
+      commit.title = item.sha;
+      m.append(branch, el("span","divider"), commit);
+    } else {
+      const labels = item.labels;
+      for (const label of labels.slice(0,5)) m.append(el("span","label",label));
+      if (labels.length > 5) m.append(el("span","label","+" + (labels.length - 5)));
+      if (!labels.length) m.append(el("span","","No labels"));
+    }
+    if (!item.sample) m.append(el("span","divider"),el("span","","Checked " + item.time));
+    return m;
+  }
+  function overview(item) {
+    const box = el("div","overview"), line = el("div","topline");
+    if (parentIssue) box.append(button("Back to issue #" + parentIssue.number,"plain return",goBack,"arrow"));
+    const id = el("div","identity"), label = el("span","tag " + item.status.toLowerCase(),item.status);
+    label.prepend(icon(item.kind === "pull" ? "pull" : "issue"));
+    const caption = el("span","caption");
+    caption.append(item.sample ? el("b","",item.repo) : external(item.repo,"https://github.com/" + item.repo),
+      el("span","number","#" + item.number));
+    id.append(label,caption);
+    if (item.sample) id.append(el("span","sample","Example"));
+    const actions = el("div","actions");
+    if (!item.sample) {
+      const refresh = button("", "btn refresh", () => inspect(item.url,parentIssue), "refresh");
+      refresh.title = "Refresh results";
+      refresh.setAttribute("aria-label",refresh.title);
+      const github = external("GitHub",item.url,"btn");
+      github.append(icon("external"));
+      actions.append(refresh, github);
+    }
+    actions.append(button("Copy summary","btn",ev => copy(Triage.summary(item),ev.currentTarget),"copy"));
+    line.append(id,actions);
+    box.append(line,el("h2","",item.title),meta(item));
+    return box;
+  }
+  function badge(row) {
+    if (row.state === "Passed" || row.state === "Approved") return ["good","check",true];
+    if (Triage.failed(row)) return ["bad","fail",true];
+    if (row.state === "Pending") return ["wait","clock"];
+    if (row.state === "Changes requested") return ["wait","message"];
+    if (row.state === "Assigned") return ["good","person"];
+    if (["Open","Closed","Merged"].includes(row.state))
+      return [row.state === "Open" ? "good" : "dim","pull"];
+    return ["dim","dash"];
+  }
+  function resultRow(row) {
+    const [tone, name, solid] = badge(row);
+    const li = el("li"), item = row.url ? external("",row.url,"row") : el("div","row");
+    const mark = el("span","mark " + tone + (solid ? " solid" : ""));
+    mark.append(icon(name));
+    const label = el("span","row-name",row.name);
+    if (row.detail) label.append(el("small","",row.detail));
+    item.append(mark,label,el("span","state " + tone,row.state));
+    if (row.url) item.append(icon("external","jump"));
+    li.append(item);
+    if (current.kind === "issues" && (row.url || row.sample)) {
+      li.classList.add("linked");
+      const inspectButton = button("Inspect","btn",() => openRelated(row));
+      inspectButton.setAttribute("aria-label","Inspect " + row.detail);
+      inspectButton.append(icon("arrow"));
+      li.append(inspectButton);
+    }
+    return li;
+  }
+  function openRelated(row) {
+    if (row.sample) {
+      parentIssue = current;
+      present(examples.pull);
+    } else {
+      inspect(row.url, current);
+    }
+    report.scrollIntoView({block:"start"});
+  }
+  function goBack() {
+    const previous = parentIssue;
+    parentIssue = null;
+    target.value = previous.sample ? "" : previous.url;
+    edit();
+    present(previous);
+    report.focus({preventScroll:true});
+    report.scrollIntoView({block:"start"});
+  }
+  function rows(item) {
+    const host = $(".row-list"), pull = item.kind === "pull";
+    const people = tab === "people";
+    let list = people ? item.people : pull ? item.checks : item.linked;
+    const total = list.length;
+    if (!people && pull) {
+      const term = $(".job-filter")?.value.trim().toLowerCase();
+      if (term) list = list.filter(j => j.name.toLowerCase().includes(term));
+      if (filter === "Problems") list = list.filter(Triage.failed);
+      if (filter === "Pending") list = list.filter(j => j.state === "Pending");
+      if (filter === "Passed") list = list.filter(j => j.state === "Passed");
+      if (filter === "Other") list = list.filter(j => !Triage.failed(j) && !["Pending","Passed"].includes(j.state));
+    }
+    const ul = el("ul","results");
+    for (const row of list) ul.append(resultRow(row));
+    host.replaceChildren(ul);
+    if (!list.length) {
+      const line = total ? "No checks match this filter." :
+        people ? (pull ? "No public review decisions available." : "No assignees listed.") :
+        item.gaps.length ? "No results available for this list." :
+        pull ? "GitHub reported no checks for this commit. Their status is unknown." :
+        "No PR references found in the timeline. Search the repository for unlinked work.";
+      host.append(el("p","empty",line));
+    }
+    if (pull && people && item.requested.length) {
+      host.append(el("p","review-detail","Review requested from " + item.requested.join(", ")));
+    }
+    if (pull && people) host.append(el("p","review-detail","Latest review per person. Branch rules and unresolved threads still need a separate check."));
+    if (!pull && !people) host.append(el("p","review-detail","These PRs appear in the issue timeline. A mention may only be a reference."));
+    return list.length;
+  }
+  function switchTab(which, scope, moveFocus) {
+    tab = which;
+    filter = scope || "All checks";
+    const panel = $(".panel"), buttons = panel.querySelectorAll(".tab");
+    buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
+    const select = panel.querySelector("select");
+    const search = panel.querySelector(".job-filter");
+    if (search) {
+      search.hidden = tab === "people";
+      if (moveFocus || !scope) search.value = "";
+    }
+    if (select) {
+      select.parentElement.hidden = tab === "people";
+      select.value = filter;
+    }
+    const count = rows(current);
+    announce(count + (count === 1 ? " row shown." : " rows shown."));
+    if (moveFocus) {
+      const selectedButton = panel.querySelector('[aria-pressed="true"]');
+      selectedButton.focus({preventScroll:true});
+      if (panel.getBoundingClientRect().top > innerHeight * .55 || panel.getBoundingClientRect().top < 0) {
+        panel.scrollIntoView({block:"start"});
+      }
+    }
+  }
+  function panel(item) {
+    const pull = item.kind === "pull";
+    const section = el("section","panel"), head = el("div","panel-head"), tabs = el("div","tabs");
+    section.setAttribute("aria-label","Report details");
+    for (const [key,title,n] of [
+      ["main",pull ? "Checks" : "Related PRs", (pull ? item.checks : item.linked).length],
+      ["people",pull ? "Reviews" : "Assignees", item.people.length]
+    ]) {
+      const b = button(title,"tab",() => switchTab(key));
+      b.dataset.tab = key;
+      b.setAttribute("aria-pressed",String(key === tab));
+      b.setAttribute("aria-controls","list-body");
+      const missing = item.gaps.some(g => key === "people" ? g.startsWith("Reviews") : !g.startsWith("Reviews"));
+      b.append(el("span","counter",missing ? "?" : n));
+      tabs.append(b);
+    }
+    head.append(tabs);
+    if (pull) {
+      const label = el("label","filter");
+      label.append(el("span","sr","Filter checks"));
+      const select = el("select");
+      for (const option of ["All checks","Problems","Pending","Passed","Other"]) {
+        select.append(el("option","",option));
+      }
+      select.addEventListener("change",() => switchTab("main",select.value));
+      label.append(select,icon("down"));
+      head.append(label);
+    }
+    const body = el("div","row-list");
+    body.id = "list-body";
+    section.append(head);
+    if (pull && item.checks.length > 8) {
+      const input = el("input","job-filter");
+      input.type = "search";
+      input.placeholder = "Find a check by name";
+      input.setAttribute("aria-label",input.placeholder);
+      input.addEventListener("input",() => {
+        const n = rows(item);
+        announce(n + (n === 1 ? " check matches." : " checks match."));
+      });
+      section.append(input);
+    }
+    section.append(body);
+    return section;
+  }
+
+  function meter(jobs) {
+    const box = el("div","meter"), text = el("p"), track = el("div","track");
+    const passed = jobs.filter(r => r.state === "Passed").length;
+    const bad = jobs.filter(Triage.failed).length;
+    const waiting = jobs.filter(r => r.state === "Pending").length;
+    const other = jobs.length - passed - bad - waiting;
+    const word = jobs.some(r => Triage.failed(r) && r.state !== "Failed") ? "blocked" : "failed";
+    const info = [[bad,word],[waiting,"pending"],[other,"other"]]
+      .filter(([n]) => n).map(([n,label]) => n + " " + label).join(" · ");
+    text.append(el("strong","",passed + " of " + jobs.length + " passed"));
+    if (info) text.append(el("span","",info));
+    for (const [n,tone] of [[passed,"good"],[bad,"bad"],[waiting,"wait"],[other,"dim"]]) {
+      if (n) {
+        const segment = el("i",tone);
+        segment.style.flexGrow = n;
+        track.append(segment);
+      }
+    }
+    track.setAttribute("aria-hidden","true");
+    box.append(text,track);
+    return box;
+  }
+
+  function advice(item) {
+    const aside = el("aside"), list = el("ol");
+    const isLive = !item.sample;
+    function step(title,body,cta,go) {
+      const li = el("li","step");
+      li.append(el("span","step-num",String(list.children.length+1)),
+        el("h4","step-title",title),el("p","",body));
+      if (go) {
+        const link = typeof go === "function" ? button(cta,"plain",go) : external(cta,go,"plain");
+        link.append(icon(typeof go === "function" ? "arrow" : "external"));
+        li.append(link);
+      }
+      list.append(li);
+    }
+    if (item.checks?.length && !item.gaps.length) aside.append(meter(item.checks));
+    aside.append(el("h3","box-title","Next steps"),list);
+    if (item.status === "Closed" || item.status === "Merged") {
+      step("Review the outcome", "This " + (item.kind === "pull" ? "pull request" : "issue") +
+        " is " + item.status.toLowerCase() + ". Check the closing discussion before starting new work.",
+        "View on GitHub", item.url);
+      return aside;
+    }
+    if (item.gaps.length) step("Verify the missing data", "The snapshot is incomplete. Check the unavailable sections on GitHub.", "View on GitHub", item.url);
+    if (item.kind === "issues") {
+      const open = item.linked.filter(p => p.state === "Open");
+      if (open.length) step("Check work in progress",open[0].detail + " mentions this issue. Compare its scope before starting a fix.",
+        "Inspect related PR", () => openRelated(open[0]));
+      if (item.people.length) step("Coordinate with the assignee",item.people[0].name + " is assigned. Check the discussion to see where help is needed.",
+        "View assignees", () => switchTab("people",null,true));
+      if (isLive) step("Search for duplicates", "PRs may exist without a timeline mention. Search by issue number and topic.",
+        "Search pull requests", "https://github.com/" + item.repo + "/pulls?q=" + encodeURIComponent("is:pr " + item.number));
+      return aside;
+    }
+    const bad = item.checks.filter(Triage.failed);
+    const changes = item.people.filter(r => r.state === "Changes requested");
+    const pending = item.checks.filter(r => r.state === "Pending");
+    if (bad.length) {
+      const title = bad.length === 1 ? "Review the job log" : "Inspect " + bad.length + " checks";
+      const detail = bad.length === 1 ? bad[0].name + " · " + bad[0].state :
+        "Start with " + bad[0].name + ". Check the logs for the first error.";
+      if (bad.length === 1 && bad[0].url) step(title,detail,"Open check",bad[0].url);
+      else step(title,detail,"Show problems",() => switchTab("main","Problems",true));
+    }
+    if (changes.length) {
+      step("Address review feedback",changes.map(p => p.name).join(", ") + " requested changes. Check the latest review before updating the PR.",
+        "View reviews", () => switchTab("people",null,true));
+    }
+    if (item.conflict) step("Resolve merge conflicts","GitHub reports a conflict with " + item.base + ".", "Open pull request",item.url);
+    if (!item.checks.length && !item.gaps.length) step("Check workflow status",
+      "No checks were reported for this commit. Look for pending approvals or disabled workflows.",
+      "View on GitHub",item.url + "/checks");
+    if (pending.length && !bad.length) step("Wait for pending checks","One or more jobs haven’t finished. Refresh later to check again.",
+      "Show pending",() => switchTab("main","Pending",true));
+    if (!list.children.length) {
+      const ok = item.checks.every(j => j.state === "Passed");
+      if (!ok) step("Check inconclusive results","Skipped, neutral or unknown jobs need a closer look.",
+        "Show other checks",() => switchTab("main","Other",true));
+      else step("Confirm review requirements", "All reported checks passed. Check for unresolved conversations and required approvals before merging.",
+        "View on GitHub",item.url);
+    }
+    return aside;
+  }
+
+  function present(item) {
+    current = item;
+    tab = "main";
+    filter = "All checks";
+    $("#error").hidden = true;
+    target.removeAttribute("aria-invalid");
+    selected(item.sample ? item.kind : "");
+    report.setAttribute("aria-busy","false");
+    report.replaceChildren(overview(item));
+    if (item.gaps.length) report.append(el("div","warning",item.gaps.join(" ")));
+    const panels = el("div","panels");
+    panels.append(panel(item),advice(item));
+    report.append(panels);
+    rows(item);
+    $("#cli-example").textContent = item.kind === "pull" && !item.sample
+      ? "python3 pr_checks.py pr '" + item.repo + "#" + item.number + "' --sha " + item.sha + " --all"
+      : defaultCommand;
+    announce((item.sample ? "Example. " : "Results. ") + item.title + ". " +
+      (item.gaps.length ? "Incomplete results. " : "") + $(".step-title").textContent);
+  }
+  function stop() {
+    if (active) active.abort();
+    active = null;
+    submit.disabled = false;
+    report.setAttribute("aria-busy","false");
+  }
+  function error(msg, invalidInput) {
+    const box = $("#error");
+    box.replaceChildren(document.createTextNode(msg));
+    box.hidden = false;
+    if (invalidInput) {
+      target.setAttribute("aria-invalid","true");
+      target.focus();
+    } else {
+      box.append(button("Try again","plain",() => inspect(target.value,parentIssue)));
+    }
+  }
+  async function inspect(input, back = null) {
+    stop();
+    current = null;
+    selected("");
+    report.replaceChildren();
+    announce("");
+    $("#cli-example").textContent = defaultCommand;
+    let parsed;
+    try { parsed = Triage.parse(input); }
+    catch (err) { error(Triage.message(err), true); return; }
+    parentIssue = back;
+    target.value = parsed.url;
+    target.removeAttribute("aria-invalid");
+    $("#clear").hidden = false;
+    $("#error").hidden = true;
+    const controller = new AbortController();
+    active = controller;
+    const timer = setTimeout(() => controller.abort(),18000);
+    const loading = el("div","loading");
+    loading.append(el("span","spinner"), el("span","","Checking " + parsed.repo + " #" + parsed.number + "…"),
+      button("Cancel","plain",() => {
+        stop();
+        if (parentIssue) goBack();
+        else { report.replaceChildren(); target.focus(); }
+        announce("Cancelled.");
+      }));
+    report.replaceChildren(loading);
+    report.setAttribute("aria-busy","true");
+    announce("Reading GitHub.");
+    submit.disabled = true;
+    try {
+      const item = await Triage.read(parsed, controller.signal);
+      if (active !== controller) return;
+      item.time = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+      target.value = item.url;
+      present(item);
+    } catch (err) {
+      if (active !== controller) return;
+      report.replaceChildren();
+      error(controller.signal.aborted ? "GitHub took too long to respond. Please try again." : Triage.message(err));
+      if (parentIssue) $("#error").append(button("Back to issue","plain",goBack));
+    } finally {
+      clearTimeout(timer);
+      if (active === controller) stop();
+    }
+  }
+  function demo(key) {
+    stop();
+    parentIssue = null;
+    target.value = "";
+    $("#clear").hidden = true;
+    present(examples[key]);
+  }
+  function edit() {
+    if (active) { stop(); report.replaceChildren(); }
+    target.removeAttribute("aria-invalid");
+    $("#error").hidden = true;
+    $("#clear").hidden = !target.value.length;
+  }
+  $("#inspect").addEventListener("submit",e => {e.preventDefault(); inspect(target.value);});
+  target.addEventListener("input",edit);
+  $("#clear").addEventListener("click",() => { target.value = ""; edit(); target.focus(); });
+  for (const b of document.querySelectorAll("[data-sample]")) b.addEventListener("click",() => demo(b.dataset.sample));
+  for (const b of document.querySelectorAll("[data-dialog]")) b.addEventListener("click",() => {
+    const dialog = document.getElementById(b.dataset.dialog);
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  });
+  for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click",() => b.closest("dialog").close());
+  for (const b of document.querySelectorAll("[data-code]")) b.addEventListener("click",() => copy(b.previousElementSibling.textContent,b));
+  const small = matchMedia("(max-width:570px)");
+  function sizeHint() {
+    target.placeholder = small.matches ? "Paste a GitHub link" : "Paste a public GitHub URL or owner/repo#123";
+  }
+  sizeHint();
+  small.addEventListener("change",sizeHint);
+  demo("pull");
+})();
+</script>
 </body>
 </html>

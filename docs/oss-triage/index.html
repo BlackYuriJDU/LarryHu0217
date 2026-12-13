@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mBYD9jc/7/4yzznFfuxBy4U88OzmN9LwcJWeMqPWOPo='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yVONpD9qLcQ3c3rmszXMGGj8teWbhXYcg2cfInDY74w='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -156,7 +156,7 @@ aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line)
 .step-num { grid-column:1; grid-row:1/4; background:#e5f1ea; color:var(--green); width:24px; height:24px; display:grid; place-content:center; border-radius:50%; font-size:12px; font-weight:650 }
 .step-title { font-size:14px; font-weight:640; letter-spacing:-.06px; line-height:1.45; margin-top:1px; overflow-wrap:anywhere }
 .step p { color:var(--muted); font-size:13.5px; margin:4px 0 5px; line-height:1.48; overflow-wrap:anywhere }
-.step .plain { justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
+.step .plain { grid-column:2; justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
 .step .plain:hover { text-decoration:underline; text-underline-offset:3px }
 .step .icon { width:15px; height:15px }
 .loading { padding:48px 24px; text-align:center; color:var(--muted); display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:12px }
@@ -658,6 +658,22 @@ const Triage = (() => {
   const failed = row => ["Failed", "Timed out", "Action required", "Cancelled"].includes(row.state);
   const rank = row => failed(row) ? 0 : row.state === "Pending" ? 1 : row.state === "Passed" ? 3 : 2;
 
+  function leadProblem(repo, problems) {
+    const first = problems.find(row => row.state === "Failed") ||
+      problems.find(row => row.state === "Timed out") ||
+      problems.find(row => row.state === "Action required") || problems[0];
+    // Polyfactory's ci.yml uses test_success to summarize its test matrix.
+    // Only use that hint when both job links identify the very same run.
+    if (repo.toLowerCase() !== "litestar-org/polyfactory" ||
+        first?.name !== "test_success" || first.state !== "Failed") return first;
+    const runId = row => /^https:\/\/github\.com\/litestar-org\/polyfactory\/actions\/runs\/(\d+)\/job\/\d+$/i.exec(row.url)?.[1];
+    const id = runId(first);
+    if (!id) return first;
+    const matrix = problems.filter(row => /^test \([^)]+\)$/.test(row.name) && runId(row) === id);
+    return matrix.find(row => row.state === "Failed") ||
+      matrix.find(row => row.state === "Timed out") || first;
+  }
+
   function run(row, pr) {
     ensure(row.head_sha === pr.sha, "One of the jobs belongs to another commit.");
     const state = row.status === "completed"
@@ -894,7 +910,7 @@ const Triage = (() => {
     return "python3 -IB pr_checks.py '" + item.repo + "#" + item.number + "' --sha " + item.sha;
   }
 
-  return { parse, read, summary, failed, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand };
+  return { parse, read, summary, failed, leadProblem, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1223,6 +1239,7 @@ if (typeof module !== "undefined") module.exports = Triage;
         li.append(link);
       }
       list.append(li);
+      return li;
     }
     if (item.checks?.length && !item.gaps.length) aside.append(meter(item.checks));
     aside.append(el("h3","box-title","Next steps"),list);
@@ -1247,11 +1264,27 @@ if (typeof module !== "undefined") module.exports = Triage;
     const changes = item.people.filter(r => r.state === "Changes requested");
     const pending = item.checks.filter(r => r.state === "Pending");
     if (bad.length) {
-      const title = bad.length === 1 ? "Review the job log" : "Inspect " + bad.length + " checks";
-      const detail = bad.length === 1 ? bad[0].name + " · " + bad[0].state :
-        "Start with " + bad[0].name + ". Check the logs for the first error.";
-      if (bad.length === 1 && bad[0].url) step(title,detail,"Open check",bad[0].url);
-      else step(title,detail,"Show problems",() => switchTab("main","Problems",true));
+      const lead = Triage.leadProblem(item.repo, bad);
+      const title = ["Failed", "Timed out", "Action required", "Cancelled"].map(state => {
+        const count = bad.filter(row => row.state === state).length;
+        return count ? count + " " + state.toLowerCase() : "";
+      }).filter(Boolean).join(" · ");
+      const hint = {
+        "Failed": "Check the first failed step.",
+        "Timed out": "See which step ran out of time.",
+        "Action required": "Check which action the workflow needs.",
+        "Cancelled": "Check why the run was cancelled."
+      }[lead.state];
+      const detail = "Start with " + lead.name + ". " + hint;
+      const show = () => switchTab("main","Problems",true);
+      if (lead.url) {
+        const row = step(title,detail,"Open check",lead.url);
+        if (bad.length > 1) {
+          const more = button("Show problems","plain",show);
+          more.append(icon("arrow"));
+          row.append(more);
+        }
+      } else step(title,detail,"Show problems",show);
     }
     if (changes.length) {
       step("Address review feedback",changes.map(p => p.name).join(", ") + " requested changes. Check the latest review before updating the PR.",

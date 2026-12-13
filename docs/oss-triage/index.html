@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9O3KM8O8iU/YBdXR5mJtZmaL1NsNL2jknuegqgzlA0='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>oss-triage · GitHub PR and issue inspector</title>
-<meta name="description" content="Inspect public GitHub pull requests and issues. Find failed checks, reviewer decisions, assignees and related pull requests without signing in.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vnN9KeH4uatf0KqjWiAl6q76atvVHncGJoT2xmJgm2M='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>oss-triage · Triage GitHub PRs and issues</title>
+<meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
 <style>* { box-sizing:border-box }
 :root {
@@ -289,10 +289,111 @@ textarea { width:100%; padding:10px; font-size:14px }
   .intro h1 { font-size:25px }
   .meta .divider { display:none }
 }
+
+/* Multi-link input and cross-repository queue. */
+body { background:radial-gradient(ellipse 70% 360px at 53% 0,#e7f4ed85,transparent); min-height:100vh }
+.intro { padding:36px 0 20px }
+.intro p { max-width:608px; text-wrap:pretty }
+#target { resize:none; border:0; background:none; margin:0; padding:10px 0; line-height:22px; height:auto; width:100%; max-height:154px; overflow-wrap:anywhere; overflow-y:auto }
+#inspect:has([aria-invalid=true]) { border-color:#b74946 }
+#inspect.multi { align-items:flex-start }
+#inspect.multi .chain { margin-top:10px }
+#inspect.multi .clear { margin-top:4px }
+.entry-tip { display:none; color:var(--muted); font-size:12px; margin-top:9px; justify-content:space-between; gap:6px }
+.entry-tip.expanded { display:flex }
+#line-count { white-space:nowrap }
+.queue-header,.queue-header h2,.queue-columns,.queue-id,.queue-state,.queue-note { display:flex; align-items:center }
+.queue-header { justify-content:space-between; padding:19px 26px; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--line) }
+.queue-header h2 { font-size:21px; font-weight:660; letter-spacing:-.55px; gap:9px }
+.queue-header .counter,.queue-header .sample { letter-spacing:0 }
+.queue-header .counter { background:var(--pale); color:var(--green); font-size:13px; border-radius:7px; height:22px; min-width:23px; font-weight:650 }
+.queue-header .btn { color:var(--green); min-height:35px; font-size:13px; padding:0 12px; gap:7px }
+.queue-columns,.queue-row { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 17% 20% 17px; align-items:center; column-gap:16px; padding-inline:26px }
+.queue-columns { background:#f7faf8; min-height:36px; color:var(--muted); font-size:12px; font-weight:560; border-bottom:1px solid var(--light) }
+.queue-lines>li+li { border-top:1px solid var(--light) }
+.queue-row { text-align:left; min-height:77px; padding-block:14px; white-space:normal; transition:background .13s }
+.queue-row:focus-visible { outline-offset:-3px }
+.queue-row:hover,.queue-row:focus-visible { background:#f4faf6 }
+.queue-body,.queue-signal { min-width:0; display:grid; gap:5px }
+.queue-id { font:12.5px/1.4 var(--mono); color:var(--muted); gap:7px; letter-spacing:-.1px; overflow-wrap:anywhere }
+.queue-id .icon { color:#397664; width:16px; height:16px }
+.queue-title { font-weight:570; letter-spacing:-.12px; font-size:15.5px; line-height:1.35; overflow-wrap:anywhere }
+.queue-signal { font-size:13px; font-variant-numeric:tabular-nums; color:var(--body); gap:7px }
+.queue-signal .track { height:5px; width:82%; max-width:110px; gap:2px; margin:0 }
+.queue-signal .track i { border-radius:1px }
+.queue-state { padding:5px 9px; font-size:13px; line-height:1.35; font-weight:560; border-radius:7px; gap:6px; justify-self:start }
+.queue-state .icon { width:15px; height:15px; stroke-width:2.1 }
+.queue-state.bad { background:#fff0ed; color:#a5352f }
+.queue-state.wait { background:#fff5de; color:#8d5805 }
+.queue-state.info { background:#edf3ff; color:#325ea8 }
+.queue-state.dim { background:#eff3f2 }
+.queue-state.good { background:#e5f4ec }
+.queue-row .go { color:#70857c; transition:transform .14s }
+.queue-row:hover .go { color:var(--green); transform:translateX(2px) }
+.queue-note { border-top:1px solid var(--line); margin:0; color:var(--muted); font-size:13px; gap:9px; padding:14px 26px; line-height:1.45 }
+.queue-note .icon { width:16px; color:var(--green) }
+#handoff { width:min(92%,568px) }
+#formats { display:flex; gap:7px; margin-bottom:12px }
+#copy-notice { display:inline-block; color:var(--green); font-size:14px; margin:8px }
+#handoff textarea { display:block; max-height:44dvh }
+dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line); border-radius:9px; font:13px/1.55 var(--mono); margin-bottom:14px; overflow-wrap:anywhere; resize:vertical }
+@media (max-width:900px) {
+  .queue-columns,.queue-row { padding-inline:20px; grid-template-columns:minmax(0,1fr) 18% 23% 16px; column-gap:10px }
+  .queue-header { padding-inline:20px }
+}
+@media (max-width:760px) {
+  .queue-columns { display:none }
+  .queue-row { grid-template-columns:minmax(0,1fr) auto 14px; gap:10px 12px; padding:15px 18px }
+  .queue-body { grid-column:1/3; grid-row:1 }
+  .queue-row .go { grid-column:3; grid-row:1/3 }
+  .queue-state { grid-column:2; grid-row:2; justify-self:end; font-size:12px; padding:4px 7px; gap:4px; max-width:150px }
+  .queue-signal { grid-column:1; grid-row:2; display:flex; align-items:center; flex-wrap:wrap; font-size:12px; gap:6px }
+  .queue-signal .track { flex:1 0 35px; max-width:76px }
+  .queue-header { padding:15px 18px; gap:8px }
+  .queue-header h2 { gap:7px; font-size:18px }
+  .queue-id { font-size:12px }
+  .queue-title { font-size:15px }
+  .queue-note { padding:13px 18px; font-size:12px }
+  .intro { padding-block:26px 17px }
+}
+@media (max-width:570px) {
+  .intro h1 { font-size:29px }
+  .intro p.small { margin-top:6px }
+  .examples>span { font-size:0; margin-right:0 }
+  .examples>span::after { content:"Try"; font-size:13px }
+  #target { padding:8px 0 }
+  #inspect.multi { display:grid; grid-template-columns:18px minmax(0,1fr) 24px; gap:3px 7px; padding:6px 10px 9px }
+  #inspect.multi #submit { grid-column:1/-1; width:100%; min-height:36px }
+  #inspect.multi .chain { margin-top:9px }
+  #inspect.multi #target { max-height:174px }
+  #inspect.multi .clear { margin-top:2px }
+  .queue-signal .track { display:none }
+  .queue-header,.queue-row { padding-inline:15px }
+  .queue-header .btn { font-size:12px; padding-inline:8px; gap:5px }
+  .queue-header .counter { display:none }
+  .queue-header .sample { font-size:11px }
+  .queue-header h2 { font-size:17px }
+  .entry-tip span:first-child { font-size:0 }
+  .entry-tip span:first-child::after { content:"One public link per line, up to five."; font-size:12px }
+}
+@media(max-width:390px) {
+  .queue-header .btn .icon,.examples .icon { display:none }
+  .queue-header { padding-inline:12px }
+  .queue-row { gap:8px }
+}
+@media(max-width:360px) {
+  .queue-header .sample { margin-left:2px; padding-inline:3px; font-size:10px }
+  .queue-header h2 { font-size:15px; gap:2px }
+  .queue-header .btn { font-size:11px; padding-inline:5px }
+  .queue-row { padding:13px 12px }
+  .intro h1 { font-size:25px }
+}
 </style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-pull" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M19 16.5V9a4 4 0 0 0-4-4h-3m3-3-3 3 3 3"/><circle cx="19" cy="19" r="2.5"/></symbol>
   <symbol id="i-issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.5 4.3L19 7.4"/></symbol>
@@ -337,9 +438,9 @@ textarea { width:100%; padding:10px; font-size:14px }
   <section aria-labelledby="heading">
     <div class="intro">
       <div>
-        <h1 id="heading">Check a <span class="wide">pull request</span><span class="small">PR</span> or issue</h1>
-        <p class="wide">See what needs attention on GitHub and what to do next.</p>
-        <p class="small">Public GitHub links · Read-only · No sign-in</p>
+        <h1 id="heading">Triage <span class="wide">GitHub </span>PRs and issues</h1>
+        <p class="wide">Check up to five public links across repositories and see what needs attention.</p>
+        <p class="small">Up to 5 public GitHub links · No sign-in</p>
       </div>
       <svg class="graph" viewBox="0 0 285 104" aria-hidden="true">
         <defs>
@@ -365,15 +466,17 @@ textarea { width:100%; padding:10px; font-size:14px }
       </svg>
     </div>
     <form id="inspect" novalidate>
-      <label class="sr" for="target">Public GitHub pull request or issue link</label>
+      <label class="sr" for="target">Public GitHub PRs or issues, one per line</label>
       <svg class="icon chain" aria-hidden="true"><use href="#i-link"/></svg>
-      <input id="target" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="Paste a public GitHub URL or owner/repo#123" aria-describedby="hint" enterkeyhint="go">
+      <textarea id="target" rows="1" autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a GitHub URL or owner/repo#123, one per line" aria-describedby="hint input-help"></textarea>
       <button class="plain clear" id="clear" aria-label="Clear link" type="button" hidden><svg class="icon"><use href="#i-fail"/></svg></button>
       <button class="btn primary" type="submit" id="submit">Inspect <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
     </form>
+    <div class="entry-tip" id="input-help"><span>One link per line. Use Shift + Enter to add a line.</span><span id="line-count"></span></div>
     <div class="helpers">
       <div class="examples"><span>Try an example</span>
-        <button class="chip" data-sample="pull" aria-pressed="true"><svg class="icon"><use href="#i-pull"/></svg>Pull request</button>
+        <button class="chip" data-sample="queue" aria-pressed="true"><svg class="icon"><use href="#i-queue"/></svg>Queue</button>
+        <button class="chip" data-sample="pull" aria-pressed="false"><svg class="icon"><use href="#i-pull"/></svg>PR</button>
         <button class="chip" data-sample="issues" aria-pressed="false"><svg class="icon"><use href="#i-issue"/></svg>Issue</button>
       </div>
       <span class="privacy" id="hint"><svg class="icon"><use href="#i-shield"/></svg>Read-only · No sign-in</span>
@@ -393,7 +496,10 @@ textarea { width:100%; padding:10px; font-size:14px }
 <dialog id="guide" aria-labelledby="guide-title">
   <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
   <h2 id="guide-title">How it works</h2>
-  <p>Paste a public GitHub link and select <strong>Inspect</strong>. You can also enter <code>owner/repo#123</code>. Try an example to explore with fictional data offline.</p>
+  <p>Paste up to five public GitHub PR or issue links, one per line. Short references like <code>owner/repo#123</code> work too. Press Shift + Enter to add a new line on desktop. Select <strong>Inspect</strong> when you’re ready. Examples use fictional data and work offline.</p>
+  <h3>Triage queue</h3>
+  <p>Duplicate links count once. The queue groups urgent items first. Select a row to inspect it, or preview a short update to share. Choose <strong>Links only</strong> to copy the public links you inspected and paste them back later. Links that could not be read are omitted. Nothing gets posted. The queue stays in this tab until you start a new inspection or reload.</p>
+  <p>GitHub limits anonymous reads. A PR typically takes five or six requests and an issue takes two. Links are checked one at a time. Stop keeps completed results. Open a row to refresh just that item.</p>
   <h3>Pull requests</h3>
   <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. Reviews on earlier commits are labeled. GitHub’s branch rules and unresolved threads still need a separate check before merging.</p>
   <h3>Issues</h3>
@@ -417,6 +523,18 @@ textarea { width:100%; padding:10px; font-size:14px }
   <details><summary>Verify the ZIP · SHA-256</summary><code class="hash">6fb3ae4ecc9b9ef3553604f6f359f21ddf77425fd4145b4c0b6e7e7bc443d49d</code></details>
   <div class="sr" id="cli-notice" role="status"></div>
 </dialog>
+<dialog id="handoff" aria-labelledby="handoff-title">
+  <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
+  <h2 id="handoff-title">Team update</h2>
+  <p id="copy-help">Preview before sharing. No messages are sent.</p>
+  <div id="formats" role="group" aria-label="Update format">
+    <button class="chip" id="format-text" type="button" aria-pressed="true">Summary</button>
+    <button class="chip" id="format-links" type="button" aria-pressed="false">Links only</button>
+  </div>
+  <textarea aria-label="Team update preview" rows="11" readonly spellcheck="false"></textarea>
+  <button class="btn primary" type="button" id="copy-update"><svg class="icon"><use href="#i-copy"/></svg><span id="copy-label">Copy update</span></button>
+  <span role="status" id="copy-notice"></span>
+</dialog>
 <dialog id="fallback" aria-labelledby="copy-title">
   <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
   <h2 id="copy-title">Copy text</h2><p>Copy the selected text using your device’s copy command.</p>
@@ -431,6 +549,7 @@ const Triage = (() => {
   const name = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i;
   const invalid = "Paste a public GitHub pull request or issue URL, or use owner/repo#123.";
   class Problem extends Error {}
+  class Pause extends Problem {}
   function ensure(condition, message = "GitHub returned incomplete data. Try again or check the link on GitHub.") {
     if (!condition) throw new Problem(message);
   }
@@ -457,11 +576,14 @@ const Triage = (() => {
       referrerPolicy: "no-referrer", signal, headers: { Accept: "application/vnd.github+json" }
     });
     const code = response.status;
-    if (code === 429 || (code === 403 && response.headers.get("x-ratelimit-remaining") === "0")) {
+    const restricted = code === 403 && (response.headers.get("x-ratelimit-remaining") === "0" ||
+      response.headers.has("retry-after") ||
+      /rate limit|abuse detection/i.test((await response.json().catch(() => null))?.message || ""));
+    if (code === 429 || restricted) {
       const reset = Number(response.headers.get("x-ratelimit-reset")) * 1000;
       const when = reset > Date.now() && reset < Date.now() + 86400000
         ? " after " + new Date(reset).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : " later";
-      throw new Problem("GitHub’s public request limit was reached. Try again" + when + " or use the CLI.");
+      throw new Pause("GitHub’s public request limit was reached. Try again" + when + " or use the CLI.");
     }
     if (code === 404) throw new Problem("GitHub couldn’t find that public item. Check the link and repository visibility.");
     if (code === 403 || code === 401) throw new Problem("GitHub denied access. Only publicly readable data is available here.");
@@ -573,7 +695,7 @@ const Triage = (() => {
     async function part(label, request) {
       try { return await request(); }
       catch (err) {
-        if (signal.aborted) throw err;
+        if (signal.aborted || err instanceof Pause) throw err;
         gaps.push(label + " unavailable. " + message(err));
         return [];
       }
@@ -597,13 +719,11 @@ const Triage = (() => {
     const pr = {...target, kind: "pull", url: "https://github.com/" + repo + "/pull/" + number,
       sha: first.head.sha, gaps};
     const commit = repo + "/commits/" + pr.sha;
-    const [runs, statuses, people] = await Promise.all([
-      part("Check runs", async () => (await list(commit + "/check-runs?filter=latest", signal, "check_runs"))
-        .map(row => run(row, pr))),
-      part("Commit statuses", async () => (await list(commit + "/status", signal, "statuses", pr.sha))
-        .map(row => ({ name: text(row.context), state: checkState(row.state), url: pr.url + "/checks" }))),
-      part("Reviews", async () => reviews(await list(pulls + "/reviews", signal), pr))
-    ]);
+    const runs = await part("Check runs", async () => (await list(commit + "/check-runs?filter=latest", signal, "check_runs"))
+        .map(row => run(row, pr)));
+    const statuses = await part("Commit statuses", async () => (await list(commit + "/status", signal, "statuses", pr.sha))
+        .map(row => ({ name: text(row.context), state: checkState(row.state), url: pr.url + "/checks" })));
+    const people = await part("Reviews", async () => reviews(await list(pulls + "/reviews", signal), pr));
     const latest = (await github(pulls, signal)).body;
     ensure(["open", "closed"].includes(latest?.state));
     ensure(latest.number === number && latest.head?.sha === pr.sha,
@@ -611,6 +731,7 @@ const Triage = (() => {
     const status = latest.merged_at ? "Merged" : latest.state === "closed" ? "Closed" :
       latest.draft ? "Draft" : "Open";
     return {...pr, title: text(latest.title), status, branch: text(latest.head.ref), base: text(latest.base.ref),
+      mergeUnknown: latest.state === "open" && typeof latest.mergeable !== "boolean",
       conflict: latest.state === "open" && latest.mergeable === false,
       checks: [...runs, ...statuses].sort((a,b) => rank(a) - rank(b)),
       people, requested: [...(latest.requested_reviewers || []).map(p => "@" + text(p.login)),
@@ -630,6 +751,7 @@ const Triage = (() => {
       for (const job of jobs.filter(j => j.state !== "Passed")) lines.push("- " + job.name + " · " + job.state);
       if (item.requested.length) lines.push("Review requested from " + item.requested.join(", "));
       if (item.conflict) lines.push("GitHub reported merge conflicts.");
+      if (item.mergeUnknown) lines.push("Merge status unknown.");
     } else {
       lines.push(item.linked.length + " PRs found in timeline references");
       for (const row of item.linked) lines.push("- " + row.detail + " · " + row.name + " · " + row.state);
@@ -639,7 +761,114 @@ const Triage = (() => {
     }
     return lines.join("\n");
   }
-  return { parse, read, summary, failed, message, Problem };
+  // Resolve aliases before making the first request. Issues and PRs share numbers.
+  function parseMany(input) {
+    const unique = new Map();
+    for (const [i,line] of input.split(/\r\n?|\n/).entries()) {
+      if (!line.trim()) continue;
+      let target;
+      try { ensure(line.trim().length <= 2048); target = parse(line); }
+      catch { throw new Problem("Line " + (i + 1) + " needs a public GitHub PR or issue. Use one link per line."); }
+      const key = target.repo.toLowerCase() + "#" + target.number;
+      if (!unique.has(key) || target.kind === "pull") unique.set(key,target);
+      ensure(unique.size <= 5,"Inspect up to five distinct links at a time. Remove extra links to continue.");
+    }
+    ensure(unique.size,invalid);
+    return [...unique.values()];
+  }
+
+  // Preserve each completed result. Never retry a link or follow a supplied URL.
+  async function scan(targets, signal, progress = () => {}) {
+    ensure(targets.length > 0 && targets.length <= 5);
+    const results = [];
+    let stopped = "";
+    for (const target of targets) {
+      if (signal.aborted || stopped) {
+        results.push({target,error:"Not checked. " + (stopped || "Inspection stopped.")});
+        continue;
+      }
+      const local = new AbortController();
+      const cancel = () => local.abort();
+      signal.addEventListener("abort",cancel,{once:true});
+      const timer = setTimeout(cancel,18000);
+      try {
+        progress(results.length,target);
+        const item = await read(target,local.signal);
+        item.time = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+        results.push({target,item});
+      } catch (err) {
+        const error = signal.aborted ? "Inspection stopped." : local.signal.aborted ?
+          "GitHub took too long to respond." : message(err);
+        results.push({target,error});
+        if (err instanceof Pause) stopped = error;
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort",cancel);
+      }
+    }
+    return results;
+  }
+
+  function priority(item) {
+    const flag = (rank,label,tone,icon) => ({rank,label,tone,icon});
+    if (!item) return flag(2,"Unavailable","dim","alert");
+    if (item.gaps.length) return flag(2,"Incomplete","wait","alert");
+    if (["Closed","Merged"].includes(item.status)) return flag(10,item.status,"dim","check");
+    if (item.kind === "issues") {
+      if (item.linked.some(r => r.state === "Open")) return flag(4,"PR linked","info","link");
+      if (item.people.length) return flag(5,"Assigned","info","person");
+      return flag(6,"Search for PRs","info","link");
+    }
+    if (item.conflict) return flag(0,"Merge conflict","bad","branch");
+    const problems = item.checks.filter(failed);
+    if (problems.length) {
+      const label = problems.every(row => row.state === "Failed") ? "failure" : "problem";
+      return flag(1, problems.length + " " + label + (problems.length === 1 ? "" : "s"),"bad","fail");
+    }
+    if (item.people.some(p => p.state === "Changes requested")) return flag(3,"Changes requested","wait","message");
+    if (!item.checks.length) return flag(4,"No checks","wait","alert");
+    const pending = item.checks.filter(j => j.state === "Pending").length;
+    if (pending) return flag(7,pending + " pending","wait","clock");
+    if (item.checks.some(j => j.state !== "Passed")) return flag(4,"Check results","wait","alert");
+    if (item.mergeUnknown) return flag(5,"Merge status unknown","dim","alert");
+    if (item.status === "Draft") return flag(8,"Draft","dim","pull");
+    if (item.requested.length) return flag(8,"Review requested","info","person");
+    return flag(9,"Verify reviews","good","check");
+  }
+
+  function ordered(rows) {
+    return [...rows].sort((a,b) => priority(a.item).rank - priority(b.item).rank);
+  }
+
+  function links(rows) {
+    return rows.filter(row => row.item && !row.item.sample).map(row => row.item.url).join("\n");
+  }
+
+  // Plain text, with no PR titles, check names or @mentions from arbitrary repositories.
+  function handoff(rows) {
+    const demo = rows.some(r => r.item?.sample);
+    const lines = [demo ? "GitHub triage · fictional example" : "GitHub triage · public snapshot"];
+    const missing = rows.filter(row => !row.item).length;
+    if (missing) lines.push(missing + " unverified link" + (missing === 1 ? "" : "s") + " omitted.");
+    for (const {item} of ordered(rows)) {
+      if (!item) continue;
+      const bits = [item.repo + "#" + item.number];
+      if (item.sha && !demo) bits.push(item.sha.slice(0,7));
+      const label = priority(item).label;
+      if (item.status !== label) bits.push(item.status);
+      if (item.checks?.length) bits.push(item.checks.filter(j=>j.state==="Passed").length +
+        "/" + item.checks.length + " reported checks passed");
+      bits.push(label);
+      if (item.conflict && label !== "Merge conflict") bits.push("Merge conflict");
+      if (item.people.some(p=>p.state==="Changes requested") && label!=="Changes requested")
+        bits.push("Changes requested");
+      if (item.linked && !item.gaps.length) bits.push(item.linked.length + (item.linked.length===1 ? " PR reference" : " PR references"));
+      lines.push("",bits.join(" · "));
+      if (!demo) lines.push(item.url);
+    }
+    return lines.join("\n");
+  }
+  return { parse, read, summary, failed, message, Problem, parseMany, scan, priority, ordered, handoff, links };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -746,6 +975,7 @@ if (typeof module !== "undefined") module.exports = Triage;
   }
   function overview(item) {
     const box = el("div","overview"), line = el("div","topline");
+    if (batch && !parentIssue) box.append(button("Back to queue","plain return",()=>showQueue(true),"arrow"));
     if (parentIssue) box.append(button("Back to issue #" + parentIssue.number,"plain return",goBack,"arrow"));
     const id = el("div","identity"), label = el("span","tag " + item.status.toLowerCase(),item.status);
     label.prepend(icon(item.kind === "pull" ? "pull" : "issue"));
@@ -756,7 +986,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (item.sample) id.append(el("span","sample","Example"));
     const actions = el("div","actions");
     if (!item.sample) {
-      const refresh = button("", "btn refresh", () => inspect(item.url,parentIssue), "refresh");
+      const refresh = button("", "btn refresh", () => inspect(item.url,parentIssue,!!batch), "refresh");
       refresh.title = "Refresh results";
       refresh.setAttribute("aria-label",refresh.title);
       const github = external("GitHub",item.url,"btn");
@@ -802,15 +1032,19 @@ if (typeof module !== "undefined") module.exports = Triage;
       parentIssue = current;
       present(examples.pull);
     } else {
-      inspect(row.url, current);
+      const prior=entryFor(Triage.parse(row.url));
+      if (prior?.item) {
+        parentIssue=current;
+        fill(displayInput(prior.item));
+        present(prior.item);
+      } else inspect(row.url,current,!!batch);
     }
     report.scrollIntoView({block:"start"});
   }
   function goBack() {
     const previous = parentIssue;
     parentIssue = null;
-    target.value = previous.sample ? "" : previous.url;
-    edit();
+    fill(previous.sample ? "" : displayInput(previous));
     present(previous);
     report.focus({preventScroll:true});
     report.scrollIntoView({block:"start"});
@@ -988,11 +1222,13 @@ if (typeof module !== "undefined") module.exports = Triage;
         "View reviews", () => switchTab("people",null,true));
     }
     if (item.conflict) step("Resolve merge conflicts","GitHub reports a conflict with " + item.base + ".", "Open pull request",item.url);
+    if (item.mergeUnknown) step("Verify merge status","GitHub hasn’t confirmed whether this branch has conflicts.", "View on GitHub",item.url);
     if (!item.checks.length && !item.gaps.length) step("Check workflow status",
       "No checks were reported for this commit. Look for pending approvals or disabled workflows.",
       "View on GitHub",item.url + "/checks");
     if (pending.length && !bad.length) step("Wait for pending checks","One or more jobs haven’t finished. Refresh later to check again.",
       "Show pending",() => switchTab("main","Pending",true));
+    if (item.status==="Draft") step("Review this draft","Confirm the remaining work with the author before requesting a review.","View on GitHub",item.url);
     if (!list.children.length) {
       const ok = item.checks.every(j => j.state === "Passed");
       if (!ok) step("Check inconclusive results","Skipped, neutral or unknown jobs need a closer look.",
@@ -1009,7 +1245,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     filter = "All checks";
     $("#error").hidden = true;
     target.removeAttribute("aria-invalid");
-    selected(item.sample ? item.kind : "");
+    selected(batch===demoBatch ? "queue" : item.sample ? item.kind : "");
     report.setAttribute("aria-busy","false");
     report.replaceChildren(overview(item));
     if (item.gaps.length) report.append(el("div","warning",item.gaps.join(" ")));
@@ -1023,6 +1259,141 @@ if (typeof module !== "undefined") module.exports = Triage;
     announce((item.sample ? "Example. " : "Results. ") + item.title + ". " +
       (item.gaps.length ? "Incomplete results. " : "") + $(".step-title").textContent);
   }
+  // The examples stay local. Identifiers are invented and never inspected.
+  const green = { ...examples.pull, repo:"example/factories",number:81,
+    title:"Handle recursive factory references",branch:"fix/nested-factories",
+    sha:"ac4871d".repeat(6).slice(0,40),people:[],conflict:true,
+    checks:["3.9","3.10","3.11","3.12","3.13","3.14","3.15"].flatMap(version =>
+      ["Unit","Integration","Types","Models"].map(suite=>({name:suite + " (Python " +version+")",state:"Passed"}))) };
+  const waiting = { ...examples.pull,repo:"example/api",number:206,
+    title:"Retry interrupted uploads",branch:"fix/retry-uploads",
+    sha:"8ca21b4".repeat(6).slice(0,40),people:[],
+    checks:["Lint","Unit tests","Integration tests","Browser tests"].map((name,i)=>
+      ({name,state:i < 2 ? "Passed" : "Pending"})) };
+  const demoBatch = [green,examples.pull,examples.issues,waiting].map(item=>({item}));
+  let batch = null;
+  const refKey = x => x.repo.toLowerCase() + "#" + x.number;
+  function entryFor(ref) {
+    return batch?.find(row => refKey(row.item || row.target) === refKey(ref));
+  }
+  function jumpToReport() {
+    report.focus({preventScroll:true});
+    report.scrollIntoView({block:"start"});
+  }
+  function displayInput(ref) {
+    return small.matches ? ref.repo + "#" + ref.number : ref.url;
+  }
+  function fill(value) {
+    target.value = value;
+    $("#clear").hidden = !value;
+    sizeInput();
+  }
+  function sizeInput() {
+    const lines = target.value.split("\n");
+    $("#inspect").classList.toggle("multi",lines.length>1);
+    const count = lines.filter(x=>x.trim()).length;
+    if (!target.clientWidth) return;
+    target.style.height = "auto";
+    target.style.height = Math.min(154,target.scrollHeight) + "px";
+    $("#line-count").textContent = count > 1 ? count + " lines" : "";
+    $("#input-help").classList.toggle("expanded",lines.length>1);
+  }
+  function openRow(row) {
+    if (!row.item) {
+      inspect(row.target.url,null,true);
+      return;
+    }
+    parentIssue=null;
+    fill(row.item.sample ? "" : displayInput(row.item));
+    present(row.item);
+    jumpToReport();
+  }
+  function queueRow(row) {
+    const {item,target:ref,error} = row;
+    const p = Triage.priority(item);
+    const source = item || ref;
+    const line = button("","queue-row",()=>openRow(row));
+    const body = el("span","queue-body");
+    const identity = el("span","queue-id",source.repo + " #" + source.number);
+    identity.prepend(icon(!item ? "alert" : item.kind === "pull" ? "pull" : "issue"));
+    body.append(identity,el("span","queue-title",item ? item.title : error));
+    const signal = el("span","queue-signal");
+    if (!item) {
+      signal.append(el("span","dim","Inspect separately"));
+    } else if (item.kind === "issues") {
+      const n = item.linked.length;
+      signal.append(el("span","dim",item.gaps.length ? "Unknown" : n + (n === 1 ? " PR reference":" PR references")));
+    } else {
+      const jobs = item.checks;
+      const checksMissing = item.gaps.some(g=>!g.startsWith("Reviews"));
+      if (checksMissing || !jobs.length) signal.append(el("span","dim",checksMissing ? "Partial data" : "No results"));
+      else {
+        const passed = jobs.filter(j=>j.state==="Passed").length;
+        const count = el("span","check-ratio",passed + "/" + jobs.length + " passed");
+        const track = meter(jobs).querySelector(".track");
+        signal.append(count,track);
+      }
+    }
+    const state = el("span","queue-state " + p.tone,(!item && error.startsWith("Not checked")) ? "Not checked" : p.label);
+    state.prepend(icon(p.icon));
+    line.append(body,signal,state,icon("next","go"));
+    if (!item) line.setAttribute("aria-label","Inspect " + source.repo + "#" + source.number + " separately. " + error);
+    return line;
+  }
+  function formatUpdate(asLinks) {
+    $("#formats").hidden=batch===demoBatch;
+    $("#format-text").setAttribute("aria-pressed",String(!asLinks));
+    $("#format-links").setAttribute("aria-pressed",String(asLinks));
+    $("#handoff textarea").value=asLinks ? Triage.links(batch) : Triage.handoff(batch);
+    $("#handoff textarea").scrollTop=0;
+    $("#copy-help").textContent=asLinks ?
+      "Paste these links back into oss-triage to check again. Unverified links are omitted." :
+      "Preview before sharing. No messages are sent.";
+    $("#copy-label").textContent=asLinks ? "Copy links" : "Copy update";
+    $("#copy-notice").textContent="";
+  }
+  $("#format-text").addEventListener("click",()=>formatUpdate(false));
+  $("#format-links").addEventListener("click",()=>formatUpdate(true));
+  function showQueue(move=false) {
+    parentIssue = current = null;
+    const sample=batch===demoBatch;
+    $("#error").hidden = true;
+    target.removeAttribute("aria-invalid");
+    fill(sample ? "" : batch.map(row=>displayInput(row.item || row.target)).join("\n"));
+    selected(sample?"queue":"");
+    $("#cli-example").textContent = defaultCommand;
+    const header = el("div","queue-header");
+    const title = el("h2","","Triage queue");
+    title.append(el("span","counter",batch.length));
+    if (sample) title.append(el("span","sample","Example"));
+    const preview=button("Team update","btn",()=>{
+      const dialog=$("#handoff");
+      formatUpdate(false);
+      dialog.showModal();
+      dialog.scrollTop=0;
+    },"copy");
+    header.append(title);
+    if (batch.some(row=>row.item)) header.append(preview);
+    const columns=el("div","queue-columns");
+    columns.setAttribute("aria-hidden","true");
+    for (const label of ["Pull request or issue","Checks / links","Status"]) columns.append(el("span","",label));
+    const lines=el("ol","queue-lines");
+    for (const row of Triage.ordered(batch)) {
+      const li=el("li");
+      li.append(queueRow(row));
+      lines.append(li);
+    }
+    const note=el("p","queue-note",sample ?
+      "Fictional examples. Open a row to see checks and next steps." :
+      "Sorted by priority. Open an item to see details or refresh it.");
+    note.prepend(icon("queue"));
+    report.replaceChildren(header,columns,lines,note);
+    report.setAttribute("aria-busy","false");
+    const n=batch.filter(r=>r.item && !r.item.gaps.length).length;
+    announce((sample ? "Example. " : "") + "Triage queue. " + n + " of " + batch.length + " complete.");
+    if (move) jumpToReport();
+  }
+
   function stop() {
     if (active) active.abort();
     active = null;
@@ -1037,71 +1408,107 @@ if (typeof module !== "undefined") module.exports = Triage;
       target.setAttribute("aria-invalid","true");
       target.focus();
     } else {
-      box.append(button("Try again","plain",() => inspect(target.value,parentIssue)));
+      box.append(button("Try again","plain",() => inspect(target.value,parentIssue,!!batch)));
     }
   }
-  async function inspect(input, back = null) {
+  async function inspect(input, back=null, keepBatch=false) {
     stop();
-    current = null;
+    let targets;
+    try { targets = Triage.parseMany(input); }
+    catch (err) { error(Triage.message(err),true); return; }
+    // A previously verified PR can retain its explicit route after displaying a short ref.
+    targets=targets.map(t=>{
+      const known=entryFor(t)?.item || (current && refKey(current)===refKey(t) ? current : null);
+      return !known?.sample && known?.kind==="pull" && t.kind==="issues" ? Triage.parse(known.url) : t;
+    });
+    if (!keepBatch) batch=null;
+    const many = targets.length>1;
+    parentIssue=back;
+    current=null;
     selected("");
     report.replaceChildren();
-    announce("");
-    $("#cli-example").textContent = defaultCommand;
-    let parsed;
-    try { parsed = Triage.parse(input); }
-    catch (err) { error(Triage.message(err), true); return; }
-    parentIssue = back;
-    target.value = parsed.url;
+    $("#cli-example").textContent=defaultCommand;
     target.removeAttribute("aria-invalid");
-    $("#clear").hidden = false;
-    $("#error").hidden = true;
+    $("#error").hidden=true;
+    fill(targets.map(displayInput).join("\n"));
     const controller = new AbortController();
     active = controller;
-    const timer = setTimeout(() => controller.abort(),18000);
-    const loading = el("div","loading");
-    loading.append(el("span","spinner"), el("span","","Checking " + parsed.repo + " #" + parsed.number + "…"),
-      button("Cancel","plain",() => {
-        stop();
-        if (parentIssue) goBack();
-        else { report.replaceChildren(); target.focus(); }
-        announce("Cancelled.");
-      }));
+    const loading = el("div","loading"), detail=el("span");
+    const cancel=button(many?"Stop":"Cancel","plain",()=>controller.abort());
+    loading.append(el("span","spinner"),detail,cancel);
     report.replaceChildren(loading);
     report.setAttribute("aria-busy","true");
-    announce("Reading GitHub.");
-    submit.disabled = true;
+    submit.disabled=true;
     try {
-      const item = await Triage.read(parsed, controller.signal);
-      if (active !== controller) return;
-      item.time = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
-      target.value = item.url;
-      present(item);
-    } catch (err) {
-      if (active !== controller) return;
-      report.replaceChildren();
-      error(controller.signal.aborted ? "GitHub took too long to respond. Please try again." : Triage.message(err));
-      if (parentIssue) $("#error").append(button("Back to issue","plain",goBack));
+      const rows=await Triage.scan(targets,controller.signal,(i,t)=>{
+        detail.textContent=(many ? (i+1) + " of " + targets.length + " · ":"") + "Checking " + t.repo + " #" + t.number + "…";
+        announce(detail.textContent);
+      });
+      if (active!==controller) return;
+      if (many) {
+        batch=rows;
+        showQueue();
+      } else if (controller.signal.aborted) {
+        if (parentIssue) goBack();
+        else if(batch) showQueue(true);
+        else {report.replaceChildren();target.focus();}
+        announce("Cancelled.");
+      } else {
+        const row=rows[0], prior=entryFor(row.target);
+        if (prior) batch[batch.indexOf(prior)]=row;
+        if (row.item) {
+          fill(displayInput(row.item));
+          present(row.item);
+        } else {
+          report.replaceChildren();
+          error(row.error);
+          if (parentIssue) $("#error").append(button("Back to issue","plain",goBack));
+          else if (batch) $("#error").append(button("Back to queue","plain",()=>showQueue(true)));
+        }
+      }
     } finally {
-      clearTimeout(timer);
-      if (active === controller) stop();
+      if (active===controller) {
+        active=null;submit.disabled=false;report.setAttribute("aria-busy","false");
+      }
     }
   }
   function demo(key) {
     stop();
-    parentIssue = null;
-    target.value = "";
-    $("#clear").hidden = true;
-    present(examples[key]);
+    parentIssue=batch=null;
+    fill("");
+    if(key==="queue"){batch=demoBatch;showQueue();}
+    else present(examples[key]);
   }
   function edit() {
     if (active) { stop(); report.replaceChildren(); }
     target.removeAttribute("aria-invalid");
     $("#error").hidden = true;
     $("#clear").hidden = !target.value.length;
+    sizeInput();
   }
   $("#inspect").addEventListener("submit",e => {e.preventDefault(); inspect(target.value);});
+  target.addEventListener("keydown",e=>{
+    if(e.key==="Enter" && !e.shiftKey && !e.isComposing &&
+      (e.metaKey || e.ctrlKey || !matchMedia("(pointer:coarse)").matches)){
+      e.preventDefault();
+      if (!active) $("#inspect").requestSubmit();
+    }
+  });
   target.addEventListener("input",edit);
+  window.addEventListener("resize",sizeInput);
   $("#clear").addEventListener("click",() => { target.value = ""; edit(); target.focus(); });
+  $("#copy-update").addEventListener("click",async ()=>{
+    const area=$("#handoff textarea");
+    const value=area.value;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (value===area.value) $("#copy-notice").textContent="Copied";
+    } catch {
+      area.focus();
+      area.select();
+      $("#copy-notice").textContent="Use your device’s copy command.";
+    }
+  });
   for (const b of document.querySelectorAll("[data-sample]")) b.addEventListener("click",() => demo(b.dataset.sample));
   for (const b of document.querySelectorAll("[data-dialog]")) b.addEventListener("click",() => {
     const dialog = document.getElementById(b.dataset.dialog);
@@ -1112,11 +1519,16 @@ if (typeof module !== "undefined") module.exports = Triage;
   for (const b of document.querySelectorAll("[data-code]")) b.addEventListener("click",() => copy(b.previousElementSibling.textContent,b));
   const small = matchMedia("(max-width:570px)");
   function sizeHint() {
-    target.placeholder = small.matches ? "Paste a GitHub link" : "Paste a public GitHub URL or owner/repo#123";
+    if (batch && batch!==demoBatch && !current && !active && $("#error").hidden) {
+      const refs=batch.map(row=>row.item || row.target);
+      const previous=refs.map(ref=>small.matches ? ref.url : ref.repo+"#"+ref.number).join("\n");
+      if (target.value===previous) fill(refs.map(displayInput).join("\n"));
+    }
+    target.placeholder = small.matches ? "Paste GitHub links" : "Paste GitHub URLs or owner/repo#123, one per line";
   }
   sizeHint();
   small.addEventListener("change",sizeHint);
-  demo("pull");
+  demo("queue");
 })();
 </script>
 </body>

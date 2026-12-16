@@ -15,6 +15,7 @@ data engines, API conformance, and CI.
 [69 merged PRs across 16 upstream repositories](https://github.com/search?q=is%3Apr+is%3Amerged+is%3Apublic+author%3ALarryHu0217+merged%3A2026-07-01..2026-12-03&type=pullrequests) since July 1, 2026. Verified December 3, 2026.
 
 - [oss-triage](https://github.com/LarryHu0217/oss-triage) — I built a read-only GitHub CLI that shows contributors which pull requests need attention and whether an issue already has linked work. The repository includes an offline demo.
+- [FreeBSD 15.2: tzcode weekday fix](https://github.com/freebsd/freebsd-src/commit/86f463044f951c456016d40dbb0aeb7095aa8a10) — Reported an incorrect weekday calculation to the IANA tz mailing list. FreeBSD shipped the fix in [15.2-RELEASE](https://www.freebsd.org/releases/15.2R/announce/).
 - [OpenTelemetry JavaScript #7241](https://github.com/open-telemetry/opentelemetry-js/pull/7241) — Fixed false mTLS configuration warnings in the OTLP gRPC exporter.
 - [FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587) — Preserved structured tool results and their metadata.
 - [Polars #28420](https://github.com/pola-rs/polars/pull/28420) — Prevented a panic when a union slice skips every row.

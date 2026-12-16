@@ -2,9 +2,9 @@
 
 <img src="docs/assets/liang-hu.jpg" alt="Liang Hu" width="120" align="right">
 
-Columbia University computer science alumnus (B.S. 2022; M.S. 2024). I build backend infrastructure, observability,
-reliability, and data systems, with recent work across telemetry SDKs, MCP/agent tooling,
-data engines, API conformance, and CI.
+**Software engineer focused on reliability, observability, and AI tooling.**
+
+I build tools that make failures easier to see and diagnose: CI checks that point to the right job, AI tools that report errors accurately, and telemetry that tells operators what actually happened. Columbia University, B.S. in Computer Science (2022) and M.S. in Computer Science (2024).
 
 [LinkedIn](https://www.linkedin.com/in/liang-hu/) |
 [Google Scholar](https://scholar.google.com/citations?user=2ddJaI4AAAAJ) |
@@ -12,13 +12,14 @@ data engines, API conformance, and CI.
 
 ## Selected open-source work
 
-[69 merged PRs across 16 upstream repositories](https://github.com/search?q=is%3Apr+is%3Amerged+is%3Apublic+author%3ALarryHu0217+merged%3A2026-07-01..2026-12-03&type=pullrequests) since July 1, 2026. Verified December 3, 2026.
+- **[oss-triage](https://github.com/LarryHu0217/oss-triage)** — I built a read-only CLI that shows what still needs attention on a PR, even when CI is green. It also compares snapshots and links to the exact failed CI job. [Try the offline demo](https://github.com/LarryHu0217/oss-triage#try-it-offline).
+- **[FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587)** — Fixed a case where an upstream tool failure could be reported as success. The client now receives the original error flag and structured result.
+- **[Parallel Code #263](https://github.com/johannesjo/parallel-code/pull/263)** — Added local ESLint findings to the agent-assisted review flow so reviewers can inspect specific findings before sending them back to the agent.
+- **[FreeBSD 15.2 · tzcode](https://github.com/freebsd/freebsd-src/commit/86f463044f951c456016d40dbb0aeb7095aa8a10)** — Reported an incorrect weekday calculation to the IANA tz mailing list. FreeBSD shipped its fix in [15.2-RELEASE](https://www.freebsd.org/releases/15.2R/announce/).
+- **[OpenTelemetry JavaScript #7241](https://github.com/open-telemetry/opentelemetry-js/pull/7241)** — Fixed false mutual-TLS warnings in the OTLP gRPC exporter.
+- **[Polars #28420](https://github.com/pola-rs/polars/pull/28420)** — Prevented a crash when slicing a union array skipped every row.
 
-- [oss-triage](https://github.com/LarryHu0217/oss-triage) — I built a read-only GitHub CLI that shows contributors which pull requests need attention and whether an issue already has linked work. The repository includes an offline demo.
-- [FreeBSD 15.2: tzcode weekday fix](https://github.com/freebsd/freebsd-src/commit/86f463044f951c456016d40dbb0aeb7095aa8a10) — Reported an incorrect weekday calculation to the IANA tz mailing list. FreeBSD shipped the fix in [15.2-RELEASE](https://www.freebsd.org/releases/15.2R/announce/).
-- [OpenTelemetry JavaScript #7241](https://github.com/open-telemetry/opentelemetry-js/pull/7241) — Fixed false mTLS configuration warnings in the OTLP gRPC exporter.
-- [FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587) — Preserved structured tool results and their metadata.
-- [Polars #28420](https://github.com/pola-rs/polars/pull/28420) — Prevented a panic when a union slice skips every row.
+[69 merged PRs across 16 upstream repositories](https://github.com/search?q=is%3Apr+is%3Amerged+is%3Apublic+author%3ALarryHu0217+merged%3A2026-07-01..2026-12-03&type=pullrequests) from July 1 through December 3, 2026.
 
 ## Research & publications
 

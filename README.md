@@ -2,7 +2,7 @@
 
 <img src="docs/assets/liang-hu.jpg" alt="Liang Hu" width="120" align="right">
 
-Columbia University computer science alumnus (B.S. 2022; M.S. 2023). I build backend infrastructure, observability,
+Columbia University computer science alumnus (B.S. 2022; M.S. 2024). I build backend infrastructure, observability,
 reliability, and data systems, with recent work across telemetry SDKs, MCP/agent tooling,
 data engines, API conformance, and CI.
 
@@ -14,6 +14,7 @@ data engines, API conformance, and CI.
 
 [69 merged PRs across 16 upstream repositories](https://github.com/search?q=is%3Apr+is%3Amerged+is%3Apublic+author%3ALarryHu0217+merged%3A2026-07-01..2026-12-03&type=pullrequests) since July 1, 2026. Verified December 3, 2026.
 
+- [oss-triage](https://github.com/LarryHu0217/oss-triage) — I built a read-only GitHub CLI that shows contributors which pull requests need attention and whether an issue already has linked work. The repository includes an offline demo.
 - [OpenTelemetry JavaScript #7241](https://github.com/open-telemetry/opentelemetry-js/pull/7241) — Fixed false mTLS configuration warnings in the OTLP gRPC exporter.
 - [FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587) — Preserved structured tool results and their metadata.
 - [Polars #28420](https://github.com/pola-rs/polars/pull/28420) — Prevented a panic when a union slice skips every row.

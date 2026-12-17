@@ -49,6 +49,8 @@ header { background:#fff; border-bottom:1px solid var(--line) }
 .brand { font-size:23px; letter-spacing:-.95px; font-weight:700; color:#122d26; gap:10px }
 .brand:hover { text-decoration:none }
 nav { gap:26px }
+.repo-link { color:var(--green); white-space:nowrap }
+.repo-link .icon { color:var(--amber); fill:#fff0bf }
 .intro { padding:44px 0 22px; gap:20px; position:relative }
 .intro h1 { line-height:1.14; font-weight:680; font-size:clamp(32px,4.15vw,44px); letter-spacing:-.039em }
 .intro h1 span { white-space:nowrap }
@@ -176,13 +178,15 @@ dialog a { text-decoration:underline }
 dialog .btn { text-decoration:none }
 .cli-links { display:flex; align-items:center; gap:6px 18px; flex-wrap:wrap }
 #cli-step { overflow-wrap:anywhere }
+@media(max-width:620px){
+  .repo-link .star-detail { display:none }
+  .bar nav button .icon { display:none }
+}
 @media(max-width:440px){
-  .bar .repo-link .icon { display:none }
   .cli-links .btn.primary { padding-inline:12px; gap:7px; font-size:14px }
 }
-@media(max-width:400px){
+@media(max-width:420px){
   .bar nav { gap:8px }
-  .bar nav .icon { display:none }
   .bar nav .btn { padding-inline:7px }
 }
 dialog .close { position:absolute; top:16px; right:16px; width:36px; height:36px; border-radius:8px }
@@ -291,10 +295,16 @@ textarea { width:100%; padding:10px; font-size:14px }
   .counter { font-size:11px }
   .filter { font-size:11.5px }
 }
-@media(max-width:320px){
+@media(max-width:345px){
   .brand { font-size:18px }
   .brand>svg { width:26px; height:26px }
   .bar .btn { font-size:13px; padding-inline:7px }
+}
+@media(max-width:310px){
+  .bar { width:calc(100% - 16px) }
+  .repo-link .icon { display:none }
+}
+@media(max-width:320px){
   .tab { min-height:40px }
   .panel-head { padding-bottom:3px }
   .intro h1 { font-size:25px }
@@ -440,7 +450,10 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
       </svg>oss-triage
     </a>
     <nav aria-label="Resources">
-      <a class="plain repo-link" href="https://github.com/LarryHu0217/oss-triage" target="_blank" rel="noopener noreferrer">GitHub<svg class="icon"><use href="#i-external"/></svg></a>
+      <a class="btn repo-link" href="https://github.com/LarryHu0217/oss-triage" target="_blank" rel="noopener noreferrer" aria-label="Star on GitHub (oss-triage, opens in a new tab)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z"/></svg>
+        <span>Star<span class="star-detail"> on GitHub</span></span>
+      </a>
       <button class="plain" data-dialog="guide"><svg class="icon"><use href="#i-guide"/></svg><span class="wide">How it works</span><span class="small">Guide</span></button>
       <button class="btn" data-dialog="cli"><svg class="icon"><use href="#i-terminal"/></svg><span class="wide">Get the CLI</span><span class="small">CLI</span></button>
     </nav>

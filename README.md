@@ -12,7 +12,7 @@ I build tools that make failures easier to see and diagnose: CI checks that poin
 
 ## Selected open-source work
 
-- **[oss-triage](https://github.com/LarryHu0217/oss-triage)** — I built a read-only CLI that shows what still needs attention on a PR, even when CI is green. It also compares snapshots and links to the exact failed CI job. [Try the offline demo](https://github.com/LarryHu0217/oss-triage#try-it-offline).
+- **[oss-triage](https://github.com/LarryHu0217/oss-triage)** — I built a read-only tool for GitHub maintainers. [Try the browser demo](https://larryhu0217.github.io/LarryHu0217/oss-triage/) to see why a fictional PR with 28 passing checks still can’t merge. No sign-in or install required.
 - **[FastMCP #4587](https://github.com/PrefectHQ/fastmcp/pull/4587)** — Fixed a case where an upstream tool failure could be reported as success. The client now receives the original error flag and structured result.
 - **[Parallel Code #263](https://github.com/johannesjo/parallel-code/pull/263)** — Added local ESLint findings to the agent-assisted review flow so reviewers can inspect specific findings before sending them back to the agent.
 - **[FreeBSD 15.2 · tzcode](https://github.com/freebsd/freebsd-src/commit/86f463044f951c456016d40dbb0aeb7095aa8a10)** — Reported an incorrect weekday calculation to the IANA tz mailing list. FreeBSD shipped its fix in [15.2-RELEASE](https://www.freebsd.org/releases/15.2R/announce/).

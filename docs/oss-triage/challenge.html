@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-pn3Tb0cizYxxnOA1HapAKh3u9vDrmuY8ULYZOGMyqKw='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta
+      name="description"
+      content="A PR passes all 28 checks but can’t merge. Pick your next move, see the result and try the oss-triage inspector on a public pull request."
+    />
+    <link rel="icon" href="data:," />
+    <title>28 green checks. Still stuck? · oss-triage</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8f8f2;
+        color: #192a27;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(980px, 92%);
+        margin: auto;
+      }
+      header,
+      footer,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        padding: 24px 0;
+        border-bottom: 1px solid #d2d8d3;
+      }
+      strong.logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        letter-spacing: -0.7px;
+      }
+      .label,
+      small,
+      code,
+      .tag {
+        font:
+          600 12px/1.45 ui-monospace,
+          monospace;
+      }
+      .label,
+      small {
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+      }
+      .label {
+        color: #246457;
+      }
+      small {
+        color: #516460;
+      }
+      h1 {
+        font-size: clamp(36px, 5vw, 62px);
+        line-height: 1.05;
+        letter-spacing: -0.053em;
+        margin: 13px 0 16px;
+      }
+      h2 {
+        font-size: 24px;
+        letter-spacing: -0.75px;
+        margin: 0 0 10px;
+        line-height: 1.18;
+      }
+      p {
+        margin: 0 0 18px;
+      }
+      .intro {
+        padding: 36px 0 14px;
+      }
+      .intro p,
+      footer {
+        color: #50625e;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+        align-items: center;
+      }
+      .panel {
+        border-radius: 22px;
+        background: #132f2b;
+        color: #fff;
+        padding: 28px;
+        box-shadow: 0 5px 0 #0c231f;
+      }
+      .tag {
+        color: #bcf5c5;
+      }
+      .panel h2 {
+        margin: 18px 0;
+      }
+      .branch {
+        font:
+          13px ui-monospace,
+          monospace;
+        color: #b4d6cb;
+        overflow-wrap: anywhere;
+      }
+      .status {
+        margin-top: 25px;
+        border-top: 1px solid #3b5752;
+        padding: 18px 0 6px;
+      }
+      .status b {
+        font-size: 21px;
+      }
+      .checks {
+        display: grid;
+        grid-template-columns: repeat(14, 1fr);
+        gap: 5px;
+        margin: 10px 0 22px;
+      }
+      .checks i {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 1;
+        background: #9de4a7;
+        color: #123828;
+        font: bold 13px system-ui;
+        border-radius: 5px;
+      }
+      .warning {
+        border-radius: 9px;
+        background: #423c2a;
+        color: #ffda88;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 12px;
+      }
+      .question {
+        padding: 10px 0;
+      }
+      .option,
+      button,
+      a.cta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border: 1px solid #c5d0cb;
+        border-radius: 13px;
+        background: white;
+        color: inherit;
+        text-decoration: none;
+        font: 600 16px/1.35 system-ui;
+        cursor: pointer;
+        padding: 13px 15px;
+        text-align: left;
+      }
+      .option {
+        width: 100%;
+        margin-top: 12px;
+      }
+      .option b {
+        background: #eaf0ec;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font:
+          600 14px ui-monospace,
+          monospace;
+      }
+      .option:hover,
+      button:hover {
+        border-color: #155946;
+        background: #ecf7ef;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #a45d04;
+        outline-offset: 3px;
+      }
+      .cta,
+      a.cta {
+        display: inline-flex;
+        background: #125b49;
+        color: white;
+        border: 1px solid #125b49;
+      }
+      .cta:hover,
+      a.cta:hover {
+        background: #073f34;
+        color: white;
+      }
+      .again {
+        background: none;
+        border: 0;
+        text-decoration: underline;
+        font-weight: 500;
+        padding: 10px 0;
+        font-size: 14px;
+      }
+      footer {
+        margin: 35px 0 20px;
+        border-top: 1px solid #d2d8d3;
+        padding-top: 17px;
+        font-size: 13px;
+        flex-wrap: wrap;
+      }
+      a {
+        color: #125b49;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      textarea {
+        width: 100%;
+        border: 1px solid #91afa4;
+        border-radius: 12px;
+        padding: 13px;
+        font: 14px/1.55 system-ui;
+        resize: vertical;
+        background: white;
+        color: #18322b;
+      }
+      .note {
+        font-size: 13px;
+        color: #425c56;
+        margin: 10px 0 12px;
+      }
+      #trial {
+        padding: 24px 0 0;
+      }
+      #trial h2 {
+        margin-top: 8px;
+      }
+      #trial .actions {
+        margin: 10px 0 6px;
+      }
+      #result:focus,
+      #trial:focus {
+        outline: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      @media (max-width: 740px) {
+        .grid {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+        .intro {
+          padding: 22px 0 4px;
+        }
+        .panel {
+          padding: 20px;
+        }
+        .checks {
+          gap: 3px;
+        }
+        .checks i {
+          font-size: 11px;
+        }
+        .question {
+          padding: 0;
+        }
+        header {
+          padding: 16px 0;
+        }
+        .panel h2 {
+          font-size: 21px;
+        }
+        .option {
+          margin-top: 9px;
+          padding: 11px;
+        }
+        footer {
+          margin-top: 24px;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .tag {
+          font-size: 11px;
+        }
+        small {
+          font-size: 10px;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .checks {
+          grid-template-columns: repeat(7, 1fr);
+        }
+        .panel {
+          padding: 16px;
+        }
+        .actions {
+          gap: 10px;
+        }
+        #url {
+          max-width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong class="logo"
+          ><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+            <rect width="34" height="34" rx="10" fill="#155d4b" />
+            <g stroke="#c1fac8" stroke-width="2.1" fill="none">
+              <path d="M11 11v12m0-3q12 0 12-9" />
+              <circle cx="11" cy="9" r="2.4" />
+              <circle cx="23" cy="9" r="2.4" />
+              <circle cx="11" cy="25" r="2.4" />
+            </g></svg
+          >oss-triage</strong
+        ><small>PR challenge &nbsp; / &nbsp; 01</small>
+      </header>
+      <div class="intro">
+        <div class="label">A fictional pull request</div>
+        <h1>28 green checks. Still stuck?</h1>
+        <p>Your fix passed every test. GitHub won’t let you merge. What do you check first?</p>
+      </div>
+      <div class="grid">
+        <section class="panel">
+          <div class="row">
+            <span class="tag">example/factories &nbsp; #81</span><span class="tag">● Open</span>
+          </div>
+          <h2>Handle recursive factory references</h2>
+          <div class="branch">fix/nested-factories &nbsp; → &nbsp; main</div>
+          <div class="row status"><b>28 / 28 passed</b><span class="tag">CI complete</span></div>
+          <div class="checks" aria-hidden="true"></div>
+          <div class="warning" id="warning">⚠ &nbsp; Merge blocked</div>
+        </section>
+        <section class="question">
+          <div id="choices">
+            <h2>Choose your next move</h2>
+            <button class="option"><b>A</b>Rerun all 28 checks</button>
+            <button class="option"><b>B</b>Check for conflicts with main</button>
+            <button class="option"><b>C</b>Ask for another review</button>
+          </div>
+          <div id="result" tabindex="-1" hidden>
+            <h2 id="headline"></h2>
+            <p id="reason"></p>
+            <p>
+              Here, the branch conflicts with <code>main</code>. Resolve the conflict, then check CI on
+              the updated commit. Green checks alone don’t tell you whether the branches can merge.
+            </p>
+            <div class="actions">
+              <button class="cta" id="next">Try a real PR &nbsp; →</button>
+              <button class="again" id="reset">Play again</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section id="trial" hidden tabindex="-1">
+        <div class="label">Your turn</div>
+        <h2>What would you do on your own PR?</h2>
+        <p>
+          Pick a public PR you’re working on. Write down your next move first. Open the inspector, paste
+          the PR link and select <strong>Inspect</strong>. Compare the first suggestion under
+          <strong>Next steps</strong> with GitHub.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://larryhu0217.github.io/LarryHu0217/oss-triage/"
+            >Open the browser inspector ↗</a
+          ><span class="note">No installation needed.</span>
+        </div>
+        <label for="draft"
+          ><strong>Did the suggestion help?</strong> A wrong suggestion is useful feedback too.</label
+        >
+        <textarea id="draft" rows="5" autocomplete="off" spellcheck="false">
+Public PR link:
+I planned to:
+oss-triage suggested:
+I decided to:
+Why:</textarea
+        >
+        <div class="actions">
+          <button id="copy">Copy my draft</button
+          ><a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://github.com/LarryHu0217/oss-triage/issues/1"
+            >Open GitHub issue #1 ↗</a
+          ><span role="status" id="notice"></span>
+        </div>
+        <p class="note">
+          Sharing is optional. Your draft stays here until you choose to share it. Review your draft
+          before posting publicly on GitHub. Leave out private details, logs and credentials.
+        </p>
+      </section>
+      <footer>
+        <span>Know someone with a stuck PR?</span>
+        <button style="font-size: 14px; padding: 9px 14px" id="share">Copy inspector link</button
+        ><input aria-label="Inspector link" readonly size="29" id="url" hidden /><span
+          id="shared"
+          role="status"
+          hidden
+        ></span
+        ><a target="_blank" rel="noopener noreferrer" href="https://github.com/LarryHu0217/oss-triage"
+          >View on GitHub ↗</a
+        >
+      </footer>
+    </main>
+    <noscript>Enable JavaScript to play or <a href="./">open the inspector</a>.</noscript>
+    <script>
+      "use strict";
+      const $ = (s) => document.getElementById(s);
+      $("draft").addEventListener("input", () => {
+        $("notice").textContent = "";
+      });
+      const checks = document.querySelector(".checks");
+      for (let n = 0; n < 28; n++) {
+        const tick = document.createElement("i");
+        tick.textContent = "✓";
+        checks.append(tick);
+      }
+      const why = [
+        "Rerunning would test the same code again. It would leave the conflict in place.",
+        "Good call. Tests and mergeability answer different questions.",
+        "A reviewer can help with the fix, but an approval alone won’t resolve the conflict.",
+      ];
+      document.querySelectorAll(".option").forEach(
+        (button, i) =>
+          (button.onclick = () => {
+            $("choices").hidden = true;
+            $("result").hidden = false;
+            $("headline").textContent = i === 1 ? "You found the blocker." : "Look at the branches.";
+            $("reason").textContent = why[i];
+            $("warning").textContent = "⚠   Merge conflict with main";
+            $("result").focus();
+          }),
+      );
+      $("reset").onclick = () => {
+        $("trial").hidden = true;
+        $("result").hidden = true;
+        $("choices").hidden = false;
+        $("warning").textContent = "⚠   Merge blocked";
+        $("notice").textContent = "";
+        document.querySelector(".option").focus();
+      };
+      $("next").onclick = () => {
+        $("trial").hidden = false;
+        $("trial").focus();
+        $("trial").scrollIntoView({ block: "start" });
+      };
+      $("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText($("draft").value);
+          $("notice").textContent = "Draft copied.";
+        } catch {
+          $("draft").select();
+          $("notice").textContent = "Text selected. Use your device’s Copy command.";
+        }
+      };
+      $("share").onclick = async () => {
+        const link = document.querySelector("a.cta").href;
+        try {
+          await navigator.clipboard.writeText(link);
+          $("shared").hidden = false;
+          $("shared").textContent = "Inspector link copied.";
+        } catch {
+          $("url").hidden = false;
+          $("url").value = link;
+          $("url").select();
+          $("shared").hidden = false;
+          $("shared").textContent = "Use your device’s Copy command.";
+        }
+      };
+    </script>
+  </body>
+</html>

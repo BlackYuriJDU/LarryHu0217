@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9TDvuByqHhEZFffbwxvWCJbm2AZUyLIBllAfZhvPGBY='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c443XxkAiAIB5EW7GrltFURxBgNr0VYvA4hub8VgGP0='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -349,6 +349,9 @@ body { background:radial-gradient(ellipse 70% 360px at 53% 0,#e7f4ed85,transpare
 .queue-header .counter,.queue-header .sample { letter-spacing:0 }
 .queue-header .counter { background:var(--pale); color:var(--green); font-size:13px; border-radius:7px; height:22px; min-width:23px; font-weight:650 }
 .queue-header .btn { color:var(--green); min-height:35px; font-size:13px; padding:0 12px; gap:7px }
+.queue-actions { display:flex; gap:8px; flex-wrap:wrap }
+.queue-change { font-size:12.5px; line-height:1.4; color:var(--muted) }
+.queue-change.changed { font-weight:600; color:#325ea8 }
 .queue-columns,.queue-row { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 17% 20% 17px; align-items:center; column-gap:16px; padding-inline:26px }
 .queue-columns { background:#f7faf8; min-height:36px; color:var(--muted); font-size:12px; font-weight:560; border-bottom:1px solid var(--light) }
 .queue-lines>li+li { border-top:1px solid var(--light) }
@@ -557,7 +560,7 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
   <p>Paste up to five public GitHub PR or issue links, one per line. Short references like <code>owner/repo#123</code> work too. Press Shift + Enter to add a new line on desktop. Select <strong>Inspect</strong> when you’re ready. Examples use fictional data and work offline.</p>
   <h3>Triage queue</h3>
   <p>Duplicate links count once. The queue groups urgent items first. Select a row to inspect it, or preview a short update to share. Choose <strong>Links only</strong> to copy the public links you inspected and paste them back later. Links that could not be read are omitted. Nothing gets posted. The queue stays in this tab until you start a new inspection or reload.</p>
-  <p>GitHub limits anonymous reads. A PR normally takes five requests and an issue takes two. A short reference or a PR with no checks can require an extra lookup. Links are checked one at a time. Stop keeps completed results. Open a row to refresh just that item.</p>
+  <p>GitHub limits anonymous reads. A PR normally takes five requests and an issue takes two. A short reference or a PR with no checks can require an extra lookup. Links are checked one at a time. Stop keeps completed results. Use <strong>Refresh all</strong> to recheck the displayed queue, or open a row to refresh just that item. PR changes compare the latest results with the last complete check in this tab. The page remembers up to five PRs until you reload.</p>
   <h3>Pull requests</h3>
   <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. If checks are missing, the page looks for a workflow needing action on the same branch and commit. Confirm the PR on GitHub before acting. Reviews on earlier commits are labeled. Anonymous results can miss merge blocks even with passing checks and approval. Check the merge box on GitHub or use the optional signed-in command in your own terminal. Your GitHub credentials stay outside this page.</p>
   <h3>Issues</h3>
@@ -886,26 +889,33 @@ const Triage = (() => {
   }
 
   function changes(before, now) {
-    const result = [];
+    const lines = [], labels = new Set();
+    function add(label, line) {
+      labels.add(label);
+      lines.push(line);
+    }
     if (before.head !== now.head) {
       const width = before.head.slice(0,7) === now.head.slice(0,7) ? 40 : 7;
-      result.push("Head " + before.head.slice(0,width) + " → " + now.head.slice(0,width));
+      add("New commit", "Head " + before.head.slice(0,width) + " → " + now.head.slice(0,width));
     }
-    for (const [key,label] of [["status","PR"],["checks","Checks"],["reviews","Reviews"],
-                                ["requested","Review requests"],["gate","Merge state"]]) {
-      if (before[key] !== now[key]) result.push(label + " · " + before[key] + " → " + now[key]);
+    for (const [key,label,category] of [
+      ["status","PR","PR status changed"], ["checks","Checks","Checks changed"],
+      ["reviews","Reviews","Review activity"], ["requested","Review requests","Review activity"],
+      ["gate","Merge state","Merge status changed"]
+    ]) {
+      if (before[key] !== now[key]) add(category, label + " · " + before[key] + " → " + now[key]);
     }
     if (before.checks === now.checks && before.jobs !== now.jobs)
-      result.push("Different check results with the same totals. Open Checks to compare jobs.");
+      add("Checks changed", "Different check results with the same totals. Open Checks to compare jobs.");
     if (before.reviews === now.reviews && before.people !== now.people)
-      result.push("Reviewers or review details changed. Open Reviews to check the latest feedback.");
+      add("Review activity", "Reviewers or review details changed. Open Reviews to check the latest feedback.");
     if (before.requested === now.requested && before.reviewers !== now.reviewers)
-      result.push("The requested reviewers changed.");
+      add("Review activity", "The requested reviewers changed.");
     if (now.gate !== "closed" && before.gate !== "closed") {
-      if (before.conflicts !== now.conflicts) result.push("Conflicts " + before.conflicts + " → " + now.conflicts);
-      if (before.hold !== now.hold) result.push(now.hold ? "Workflow needs attention" : "Workflow hold no longer reported");
+      if (before.conflicts !== now.conflicts) add("Merge status changed", "Conflicts " + before.conflicts + " → " + now.conflicts);
+      if (before.hold !== now.hold) add("Checks changed", now.hold ? "Workflow needs attention" : "Workflow hold no longer reported");
     }
-    return result;
+    return {time:before.time, lines, labels:[...labels]};
   }
 
   function historyForTab() {
@@ -919,7 +929,7 @@ const Triage = (() => {
       recent.delete(key);
       recent.set(key,now);
       if (recent.size > 5) recent.delete(recent.keys().next().value);
-      return previous ? {time:previous.time, lines:changes(previous,now)} : null;
+      return previous ? changes(previous,now) : null;
     };
   }
 
@@ -1220,7 +1230,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (item.sample) id.append(el("span","sample","Example"));
     const actions = el("div","actions");
     if (!item.sample) {
-      const refresh = button("", "btn refresh", () => inspect(item.url,parentIssue,!!batch), "refresh");
+      const refresh = button("", "btn refresh", () => inspect(item.url,{back:parentIssue,keepBatch:!!batch}), "refresh");
       refresh.title = "Refresh results";
       refresh.setAttribute("aria-label",refresh.title);
       const github = external("GitHub",item.url,"btn");
@@ -1285,7 +1295,7 @@ if (typeof module !== "undefined") module.exports = Triage;
         parentIssue=current;
         fill(displayInput(prior.item));
         present(prior.item);
-      } else inspect(row.url,current,!!batch);
+      } else inspect(row.url,{back:current,keepBatch:!!batch});
     }
     report.scrollIntoView({block:"start"});
   }
@@ -1651,7 +1661,7 @@ if (typeof module !== "undefined") module.exports = Triage;
   }
   function openRow(row) {
     if (!row.item) {
-      inspect(row.target.url,null,true);
+      inspect(row.target.url,{keepBatch:true});
       return;
     }
     parentIssue=null;
@@ -1671,6 +1681,12 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (Triage.unverified(item)) body.append(el("span","queue-block",Triage.mergeWarning));
     if (item?.mergeBlocked && p.label !== "Merge blocked")
       body.append(el("span","queue-block","Merge blocked"));
+    if (item?.kind === "pull" && !item.sample) {
+      const labels = item.comparison?.labels;
+      const text = item.gaps.length ? "Check incomplete" : !labels ? "First check" :
+        labels.join(" · ") || "No change";
+      body.append(el("span",labels?.length ? "queue-change changed" : "queue-change",text));
+    }
     const signal = el("span","queue-signal");
     if (!item) {
       signal.append(el("span","dim","Inspect separately"));
@@ -1727,7 +1743,19 @@ if (typeof module !== "undefined") module.exports = Triage;
       dialog.scrollTop=0;
     },"copy");
     header.append(title);
-    if (batch.some(row=>row.item)) header.append(preview);
+    const actions = el("div","queue-actions");
+    if (!sample) {
+      const refresh = button("Refresh all","btn",()=>{
+        if (active || !refresh.isConnected) return;
+        // Use the displayed queue, including failed and skipped targets.
+        const links = batch.map(row=>(row.item || row.target).url);
+        inspect(links.join("\n"),{refreshing:true});
+      },"refresh");
+      refresh.id = "refresh-all";
+      actions.append(refresh);
+    }
+    if (batch.some(row=>row.item)) actions.append(preview);
+    header.append(actions);
     const columns=el("div","queue-columns");
     columns.setAttribute("aria-hidden","true");
     for (const label of ["Pull request or issue","Checks / links","Status"]) columns.append(el("span","",label));
@@ -1739,6 +1767,8 @@ if (typeof module !== "undefined") module.exports = Triage;
     }
     const note=el("p","queue-note",sample ?
       "Fictional examples. Open a row to see checks and next steps." :
+      batch.some(row=>row.item?.kind === "pull") ?
+      "Sorted by priority. PR changes are measured since the last full check in this tab." :
       "Sorted by priority. Open an item to see details or refresh it.");
     note.prepend(icon("queue"));
     report.replaceChildren(header,columns,lines,note);
@@ -1762,10 +1792,10 @@ if (typeof module !== "undefined") module.exports = Triage;
       target.setAttribute("aria-invalid","true");
       target.focus();
     } else {
-      box.append(button("Try again","plain",() => inspect(target.value,parentIssue,!!batch)));
+      box.append(button("Try again","plain",() => inspect(target.value,{back:parentIssue,keepBatch:!!batch})));
     }
   }
-  async function inspect(input, back=null, keepBatch=false) {
+  async function inspect(input, {back=null, keepBatch=false, refreshing=false}={}) {
     stop();
     let targets;
     try { targets = Triage.parseMany(input); }
@@ -1793,6 +1823,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     report.replaceChildren(loading);
     report.setAttribute("aria-busy","true");
     submit.disabled=true;
+    if (refreshing) cancel.focus();
     try {
       const rows=await Triage.scan(targets,controller.signal,(i,t)=>{
         detail.textContent=(many ? (i+1) + " of " + targets.length + " · ":"") + "Checking " + t.repo + " #" + t.number + "…";
@@ -1805,7 +1836,9 @@ if (typeof module !== "undefined") module.exports = Triage;
       }
       if (many) {
         batch=rows;
+        const restoreFocus = refreshing && document.activeElement === cancel;
         showQueue();
+        if (restoreFocus) $("#refresh-all").focus();
       } else if (controller.signal.aborted) {
         if (parentIssue) goBack();
         else if(batch) showQueue(true);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2zjR5yngKFa5AN0tfIvJm1HKISHu26t50bIySgF3p5U='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9TDvuByqHhEZFffbwxvWCJbm2AZUyLIBllAfZhvPGBY='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -178,7 +178,8 @@ aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line)
 .step p { color:var(--muted); font-size:13.5px; margin:4px 0 5px; line-height:1.48; overflow-wrap:anywhere }
 .step .plain { grid-column:2; justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
 .step .plain:hover { text-decoration:underline; text-underline-offset:3px }
-.step .icon { width:15px; height:15px }
+.step .icon,.files-link .icon { width:15px; height:15px }
+.files-link { margin:5px 0 0 36px; padding-inline:0; font-size:13px; gap:3px }
 .loading { padding:48px 24px; text-align:center; color:var(--muted); display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:12px }
 .spinner { width:20px; height:20px; border-radius:50%; border:2px solid #b6d0c6; border-top-color:var(--green); animation:turn .9s linear infinite }
 @keyframes turn { to { transform:rotate(360deg) } }
@@ -236,6 +237,7 @@ textarea { width:100%; padding:10px; font-size:14px }
   .box-title { font-size:15px; margin-bottom:13px }
   .step+.step { margin-top:13px }
   .step { column-gap:9px }
+  .files-link { margin-left:33px }
   .step p { margin:3px 0 1px }
   .helpers { margin-top:12px }
   .tabs { gap:19px; min-height:53px }
@@ -1459,6 +1461,11 @@ if (typeof module !== "undefined") module.exports = Triage;
     }
     if (item.checks?.length && !item.gaps.length) aside.append(meter(item.checks));
     aside.append(el("h3","box-title","Next steps"),list);
+    if (isLive && item.kind === "pull") {
+      const files = external("Open Files changed", item.url + "/files", "plain files-link");
+      files.append(icon("external"));
+      aside.append(files);
+    }
     if (item.status === "Closed" || item.status === "Merged") {
       step("Review the outcome", "This " + (item.kind === "pull" ? "pull request" : "issue") +
         " is " + item.status.toLowerCase() + ". Check the closing discussion before starting new work.",

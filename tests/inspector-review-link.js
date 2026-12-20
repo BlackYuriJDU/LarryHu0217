@@ -1,0 +1,65 @@
+// From the repository root, open a blank Playwright CLI session and run
+// playwright-cli run-code --filename=tests/inspector-review-link.js
+// The page and every API response are local. No login or live PR is needed.
+async page => {
+  const origin = "https://inspector.invalid/";
+  const pr = "https://github.com/example/widgets/pull/7";
+  const sha = "a".repeat(40);
+  const reviewLink = pr + "#pullrequestreview-42";
+  let gate, requested, commit;
+  const expect = (value, message) => { if (!value) throw new Error(message); };
+  const mock = async route => {
+    const url = route.request().url().split("?")[0];
+    if (url === origin) return route.fulfill({path:"docs/oss-triage/index.html", contentType:"text/html"});
+    const prefix = "https://api.github.com/repos/example/widgets/";
+    if (!url.startsWith(prefix) || route.request().method() !== "GET") return route.abort();
+    const data = {
+      "pulls/7": {number:7, title:"Review link test", state:"open",
+        head:{sha,ref:"feature"}, base:{ref:"main"}, mergeable:true, mergeable_state:gate,
+        requested_reviewers:requested ? [{login:"reader"}] : []},
+      "pulls/7/reviews": [
+        {id:41,state:"APPROVED",commit_id:sha,user:{id:1,login:"approver"}},
+        {id:42,state:"COMMENTED",commit_id:commit,user:{id:2,login:"commenter"}}
+      ],
+      ["commits/" + sha + "/check-runs"]:{total_count:0,check_runs:[]},
+      ["commits/" + sha + "/status"]:{sha,total_count:1,statuses:[{id:1,context:"build",state:"success"}]}
+    }[url.slice(prefix.length)];
+    if (!data) return route.abort();
+    return route.fulfill({json:data,headers:{"access-control-allow-origin":"*"}});
+  };
+  const next = page.locator("#report aside");
+  const links = () => next.locator("a").evaluateAll(nodes => nodes.map(a => a.href));
+  const refresh = async () => {
+    await page.getByRole("button",{name:"Refresh results"}).click();
+    await next.locator(".step-title").first().waitFor({timeout:4000});
+  };
+  await page.route("**/*",mock);
+  try {
+    for (const width of [1280,375]) {
+      gate = "clean";
+      requested = true;
+      commit = sha;
+      await page.setViewportSize({width,height:900});
+      await page.goto(origin);
+      await page.getByRole("textbox",{name:/Public GitHub/}).fill(pr);
+      await page.getByRole("button",{name:"Inspect",exact:true}).click();
+      await next.locator(".step-title").first().waitFor({timeout:4000});
+      expect((await links()).includes(reviewLink),"Missing clean PR review link");
+      gate = "blocked";
+      await refresh();
+      expect((await next.locator(".step-title").first().innerText()).includes("Merge blocked"),"Block must come first");
+      expect((await next.innerText()).includes("Requested reviewer"),"Lost reviewer request");
+      expect((await links()).filter(href => href === reviewLink).length === 1,"Expected one current review link on blocked PR");
+      requested = false;
+      await refresh();
+      expect((await links()).includes(reviewLink),"Lost current comment without a pending request");
+      commit = "b".repeat(40);
+      await refresh();
+      expect(!(await links()).includes(reviewLink),"Prior commit comment was promoted");
+      expect((await next.innerText()).includes("Merge blocked"),"Lost block after review changed");
+    }
+    return "PASS review links at 1280 and 375 pixels";
+  } finally {
+    await page.unroute("**/*",mock);
+  }
+}

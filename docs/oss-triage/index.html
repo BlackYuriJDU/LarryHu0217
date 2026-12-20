@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jaIkihLjkSAVtY656hwoOqbxDpESvnKdWTxqcIi9gZk='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3zc19I+etGLD3xv1NBvF5qaMSqGzwDQqftAketpWWIE='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -79,6 +79,12 @@ nav { gap:26px }
 #report:empty { display:none }
 #report:focus { outline:none }
 .overview { padding:23px 27px 22px }
+.comparison { margin-top:15px; background:#f2f8f5; border-left:3px solid var(--green); padding:10px 14px; color:var(--body); font-size:14px; line-height:1.55; overflow-wrap:anywhere }
+.comparison strong { color:var(--green) }
+.comparison ul { list-style:disc; margin:3px 0 0; padding-left:18px }
+.step-role { display:block; font-weight:650; color:var(--green); font-size:12px; margin-bottom:2px }
+.step h4.step-title { display:block }
+.queue-block { display:block; color:var(--amber); font-size:12px; font-weight:600 }
 .topline,.identity,.meta,.actions,.review-detail { gap:12px; flex-wrap:wrap }
 .identity { min-width:0; gap:10px; color:var(--muted); font-size:14px; font-weight:520 }
 .caption { gap:7px; flex-wrap:wrap; overflow-wrap:anywhere; min-width:0 }
@@ -543,8 +549,8 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
   <h3>Issues</h3>
   <p>See assignees and pull requests mentioned in the timeline. Select Inspect next to a PR to check it here. An unlinked PR can still exist, so search the repository before starting work.</p>
   <h3>Data &amp; privacy</h3>
-  <p>Live inspection sends the repository name and item number directly to GitHub’s public API without login credentials. Submit public links only. This page stores no search history and makes no changes on GitHub.</p>
-  <p>Results are a snapshot. Use refresh to check again. A busy repository may exceed the three-page limit per list. The page flags unavailable data.</p>
+  <p>Live inspection sends the repository name and item number directly to GitHub’s public API without login credentials. Submit public links only. This page uses no persistent history and makes no changes on GitHub.</p>
+  <p>Use Refresh to compare a PR with its last complete check. This page remembers up to five PRs in this tab until reload. A busy repository may exceed the three-page limit per list. The page flags unavailable data.</p>
 </dialog>
 <dialog id="cli" aria-labelledby="cli-title">
   <button type="button" class="plain close" data-close aria-label="Close"><svg class="icon"><use href="#i-fail"/></svg></button>
@@ -826,6 +832,9 @@ const Triage = (() => {
     const status = latest.merged_at ? "Merged" : latest.state === "closed" ? "Closed" :
       latest.draft ? "Draft" : "Open";
     return {...pr, title: text(latest.title), status, branch: text(latest.head.ref), base: text(latest.base.ref),
+      mergeBlocked: latest.state === "open" && latest.mergeable_state === "blocked",
+      mergeState: ["clean","blocked","unstable","behind","dirty","draft","has_hooks"].includes(latest.mergeable_state)
+        ? latest.mergeable_state : "unknown",
       mergeUnknown: latest.state === "open" && typeof latest.mergeable !== "boolean",
       conflict: latest.state === "open" && latest.mergeable === false,
       behind: latest.state === "open" && latest.mergeable_state === "behind",
@@ -834,6 +843,69 @@ const Triage = (() => {
       checks: [...runs, ...statuses].sort((a,b) => rank(a) - rank(b)),
       people, requested: [...(latest.requested_reviewers || []).map(p => "@" + text(p.login)),
         ...(latest.requested_teams || []).map(t => text(t.slug))]};
+  }
+
+  // Only compare complete snapshots of the same PR. No storage or extra requests.
+  function snapshot(item) {
+    const counts = rows => {
+      const tally = new Map();
+      for (const row of rows) tally.set(row.state, (tally.get(row.state) || 0) + 1);
+      return [...tally.keys()].sort().map(k => {
+        const n = tally.get(k);
+        if (k === "Changes requested") return n + (n === 1 ? " change request" : " change requests");
+        return n + " " + k.toLowerCase();
+      }).join(", ") || "none reported";
+    };
+    // Compare by identity as well as count. Reordering alone is not a change.
+    const signals = rows => JSON.stringify(rows.map(row =>
+      JSON.stringify([row.name, row.state, row.detail])).sort());
+    return {
+      time:item.time, head:item.sha, status:item.status,
+      jobs:signals(item.checks), people:signals(item.people),
+      reviewers:JSON.stringify([...item.requested].sort()),
+      checks:counts(item.checks), reviews:counts(item.people),
+      requested:item.requested.length, hold:!!item.workflowHold,
+      conflicts:item.mergeUnknown ? "unknown" : item.conflict ? "reported" : "none reported",
+      gate:["Closed","Merged"].includes(item.status) ? "closed" : item.mergeState
+    };
+  }
+
+  function changes(before, now) {
+    const result = [];
+    if (before.head !== now.head) {
+      const width = before.head.slice(0,7) === now.head.slice(0,7) ? 40 : 7;
+      result.push("Head " + before.head.slice(0,width) + " → " + now.head.slice(0,width));
+    }
+    for (const [key,label] of [["status","PR"],["checks","Checks"],["reviews","Reviews"],
+                                ["requested","Review requests"],["gate","Merge state"]]) {
+      if (before[key] !== now[key]) result.push(label + " · " + before[key] + " → " + now[key]);
+    }
+    if (before.checks === now.checks && before.jobs !== now.jobs)
+      result.push("Different check results with the same totals. Open Checks to compare jobs.");
+    if (before.reviews === now.reviews && before.people !== now.people)
+      result.push("Reviewers or review details changed. Open Reviews to check the latest feedback.");
+    if (before.requested === now.requested && before.reviewers !== now.reviewers)
+      result.push("The requested reviewers changed.");
+    if (now.gate !== "closed" && before.gate !== "closed") {
+      if (before.conflicts !== now.conflicts) result.push("Conflicts " + before.conflicts + " → " + now.conflicts);
+      if (before.hold !== now.hold) result.push(now.hold ? "Workflow needs attention" : "Workflow hold no longer reported");
+    }
+    return result;
+  }
+
+  function historyForTab() {
+    const recent = new Map();
+    return function compare(item) {
+      if (item.kind !== "pull" || item.sample) return null;
+      const key = item.repo.toLowerCase() + "#" + item.number;
+      const previous = recent.get(key);
+      if (item.gaps.length) return previous ? {incomplete:true} : null;
+      const now = snapshot(item);
+      recent.delete(key);
+      recent.set(key,now);
+      if (recent.size > 5) recent.delete(recent.keys().next().value);
+      return previous ? {time:previous.time, lines:changes(previous,now)} : null;
+    };
   }
 
   function summary(item) {
@@ -849,6 +921,7 @@ const Triage = (() => {
       for (const job of jobs.filter(j => j.state !== "Passed")) lines.push("- " + job.name + " · " + job.state);
       if (item.requested.length) lines.push("Review requested from " + item.requested.join(", "));
       if (item.conflict) lines.push("GitHub reported merge conflicts.");
+      if (item.mergeBlocked) lines.push("Merge blocked on GitHub. Open the PR to check the remaining requirements.");
       if (item.mergeUnknown) lines.push("Merge status unknown.");
       if (item.mergeUnstable) lines.push("GitHub reports an unstable merge state. Check the target branch and required checks.");
       if (item.behind) lines.push("Branch behind " + item.base + ". Check update requirements.");
@@ -928,6 +1001,7 @@ const Triage = (() => {
     }
     if (item.people.some(p => p.state === "Changes requested")) return flag(3,"Changes requested","wait","message");
     if (item.workflowHold) return flag(4,"Workflow needs action","wait","alert");
+    if (item.mergeBlocked) return flag(4,"Merge blocked","wait","alert");
     if (!item.checks.length) return flag(4,"No checks","wait","alert");
     const pending = item.checks.filter(j => j.state === "Pending").length;
     if (pending) return flag(7,pending + " pending","wait","clock");
@@ -964,6 +1038,7 @@ const Triage = (() => {
       if (item.checks?.length) bits.push(item.checks.filter(j=>j.state==="Passed").length +
         "/" + item.checks.length + " reported checks passed");
       bits.push(label);
+      if (item.mergeBlocked && label !== "Merge blocked") bits.push("Merge blocked");
       if (item.conflict && label !== "Merge conflict") bits.push("Merge conflict");
       if (item.people.some(p=>p.state==="Changes requested") && label!=="Changes requested")
         bits.push("Changes requested");
@@ -982,7 +1057,7 @@ const Triage = (() => {
     return "python3 -IB pr_checks.py '" + item.repo + "#" + item.number + "' --sha " + item.sha;
   }
 
-  return { parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand };
+  return { parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1120,6 +1195,20 @@ if (typeof module !== "undefined") module.exports = Triage;
     actions.append(button("Copy summary","btn",ev => copy(Triage.summary(item),ev.currentTarget),"copy"));
     line.append(id,actions);
     box.append(line,el("h2","",item.title),meta(item));
+    const diff = item.comparison;
+    if (diff) {
+      const note = el("div","comparison");
+      if (diff.incomplete) note.append(el("strong","","Comparison unavailable for an incomplete check."));
+      else {
+        note.append(el("strong","","Since last full check · " + diff.time));
+        if (diff.lines.length) {
+          const list = el("ul");
+          for (const line of diff.lines) list.append(el("li","",line));
+          note.append(list);
+        } else note.append(el("div","","No changes in the tracked PR, check or review signals."));
+      }
+      box.append(note);
+    }
     return box;
   }
   function badge(row) {
@@ -1322,10 +1411,11 @@ if (typeof module !== "undefined") module.exports = Triage;
   function advice(item) {
     const aside = el("aside"), list = el("ol");
     const isLive = !item.sample;
-    function step(title,body,cta,go) {
+    function step(title,body,cta,go,role) {
       const li = el("li","step");
       li.append(el("span","step-num",String(list.children.length+1)),
         el("h4","step-title",title),el("p","",body));
+      if (role) li.querySelector("h4").prepend(el("span","step-role",role + " "));
       if (go) {
         const link = typeof go === "function" ? button(cta,"plain",go) : external(cta,go,"plain");
         link.append(icon(typeof go === "function" ? "arrow" : "external"));
@@ -1356,6 +1446,8 @@ if (typeof module !== "undefined") module.exports = Triage;
     const bad = item.checks.filter(Triage.failed);
     const changes = item.people.filter(r => r.state === "Changes requested");
     const pending = item.checks.filter(r => r.state === "Pending");
+    if (item.conflict) step("Resolve merge conflicts","GitHub reports a conflict with " + item.base + ".",
+      "Open pull request",item.url,"PR author");
     if (bad.length) {
       const lead = Triage.leadProblem(item.repo, bad);
       const title = ["Failed", "Timed out", "Action required", "Cancelled"].map(state => {
@@ -1371,7 +1463,8 @@ if (typeof module !== "undefined") module.exports = Triage;
       const detail = "Start with " + lead.name + ". " + hint;
       const show = () => switchTab("main","Problems",true);
       if (lead.url) {
-        const row = step(title,detail,"Open check",lead.url);
+        const row = step(title,detail,"Open check",lead.url,
+          lead.state === "Action required" ? "Maintainer to investigate" : "PR author to investigate");
         if (bad.length > 1) {
           const more = button("Show problems","plain",show);
           more.append(icon("arrow"));
@@ -1380,14 +1473,18 @@ if (typeof module !== "undefined") module.exports = Triage;
       } else step(title,detail,"Show problems",show);
     }
     if (changes.length) {
+      const review = changes.length === 1 ? changes[0].url : null;
       step("Address review feedback",changes.map(p => p.name).join(", ") + " requested changes. Check the latest review before updating the PR.",
-        "View reviews", () => switchTab("people",null,true));
+        review ? "Open review" : "View reviews", review || (() => switchTab("people",null,true)), "PR author");
     }
-    if (item.conflict) step("Resolve merge conflicts","GitHub reports a conflict with " + item.base + ".", "Open pull request",item.url);
+    if (item.mergeBlocked) {
+      step("Merge blocked","GitHub reports a block. The cause is unclear. Check the remaining requirements on the PR.",
+        "Check requirements",item.url,"Owner unknown");
+    }
     if (!item.checks.length && !item.gaps.length) {
       if (item.workflowHold) step("Ask a maintainer to inspect this run",
         "GitHub reports action required for this branch and commit. Confirm the run belongs to this PR and check what it needs.",
-        "Open workflow run",item.workflowHold.url);
+        "Open workflow run",item.workflowHold.url,"Maintainer");
       else step("Check workflow status",
         "No checks were reported for this commit. Look for pending approvals or disabled workflows.",
         "View on GitHub",item.url + "/checks");
@@ -1396,6 +1493,10 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (pending.length && !bad.length) step("Wait for pending checks","One or more jobs haven’t finished. Refresh later to check again.",
       "Show pending",() => switchTab("main","Pending",true));
     if (item.status==="Draft") step("Review this draft","Confirm the remaining work with the author before requesting a review.","View on GitHub",item.url);
+    if (item.mergeBlocked && item.requested.length && !changes.length && !item.gaps.length) {
+      step("Review requested","GitHub lists " + item.requested.join(", ") +
+        " for review. This may be unrelated to the merge block.", "View review requests",item.url,"Requested reviewer");
+    }
     if (!list.children.length) {
       const ok = item.checks.every(j => j.state === "Passed");
       if (!ok) step("Check inconclusive results","Skipped, neutral or unknown jobs need a closer look.",
@@ -1405,11 +1506,11 @@ if (typeof module !== "undefined") module.exports = Triage;
         const update = "This branch is behind " + item.base + ". Check whether the project requires an update.";
         if (item.requested?.length) step("Review already requested",
           "GitHub lists " + item.requested.join(", ") + " for review. Check for feedback before asking again." +
-          (item.behind ? " " + update : ""), "View reviews", () => switchTab("people",null,true));
+          (item.behind ? " " + update : ""), "View review requests",item.url,"Requested reviewer");
         if (comment) step("Read the review comments",
           "A reviewer commented on this commit. Check whether any feedback is still open.",
-          "Open review",comment.url);
-        if (item.behind && !item.requested?.length) step("Check branch updates",update,"Open pull request",item.url);
+          "Open review",comment.url,"PR author");
+        if (item.behind && !item.requested?.length) step("Check branch updates",update,"Open pull request",item.url,"PR author");
         if (item.mergeUnstable) step("Check the target and required checks",
           "GitHub reports an unstable merge state despite the passing checks shown here. Compare this branch with " +
           item.base + " and verify which checks or updates are required.", "Open pull request",item.url);
@@ -1438,7 +1539,9 @@ if (typeof module !== "undefined") module.exports = Triage;
     rows(item);
     showCommand(item);
     announce((item.sample ? "Example. " : "Results. ") + item.title + ". " +
-      (item.gaps.length ? "Incomplete results. " : "") + $(".step-title").textContent);
+      (item.gaps.length ? "Incomplete results. " : "") +
+      (item.comparison?.lines?.length ? item.comparison.lines.join(". ") + ". " : "") +
+      $(".step-title").textContent);
   }
   // The examples stay local. Identifiers are invented and never inspected.
   const green = { ...examples.pull, repo:"example/factories",number:81,
@@ -1453,6 +1556,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       ({name,state:i < 2 ? "Passed" : "Pending"})) };
   const demoBatch = [green,examples.pull,examples.issues,waiting].map(item=>({item}));
   let batch = null;
+  const compare = Triage.historyForTab();
   const refKey = x => x.repo.toLowerCase() + "#" + x.number;
   function entryFor(ref) {
     return batch?.find(row => refKey(row.item || row.target) === refKey(ref));
@@ -1498,6 +1602,8 @@ if (typeof module !== "undefined") module.exports = Triage;
     const identity = el("span","queue-id",source.repo + " #" + source.number);
     identity.prepend(icon(!item ? "alert" : item.kind === "pull" ? "pull" : "issue"));
     body.append(identity,el("span","queue-title",item ? item.title : error));
+    if (item?.mergeBlocked && p.label !== "Merge blocked")
+      body.append(el("span","queue-block","Merge blocked"));
     const signal = el("span","queue-signal");
     if (!item) {
       signal.append(el("span","dim","Inspect separately"));
@@ -1626,6 +1732,10 @@ if (typeof module !== "undefined") module.exports = Triage;
         announce(detail.textContent);
       });
       if (active!==controller) return;
+      // Update history only on fresh reads, never when reopening a queue row.
+      if (many || !controller.signal.aborted) {
+        for (const row of rows) if (row.item) row.item.comparison = compare(row.item);
+      }
       if (many) {
         batch=rows;
         showQueue();
@@ -1642,7 +1752,7 @@ if (typeof module !== "undefined") module.exports = Triage;
           present(row.item);
         } else {
           report.replaceChildren();
-          error(row.error);
+          error(row.error + (row.target.kind === "pull" ? " Comparison unavailable." : ""));
           if (parentIssue) $("#error").append(button("Back to issue","plain",goBack));
           else if (batch) $("#error").append(button("Back to queue","plain",()=>showQueue(true)));
         }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c443XxkAiAIB5EW7GrltFURxBgNr0VYvA4hub8VgGP0='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-33KUMv99P44Igf9MwwocI14LaI0oCqw6QSemkcA0XgE='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -178,6 +178,8 @@ aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line)
 .step p { color:var(--muted); font-size:13.5px; margin:4px 0 5px; line-height:1.48; overflow-wrap:anywhere }
 .step .plain { grid-column:2; justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
 .step .plain:hover { text-decoration:underline; text-underline-offset:3px }
+.workflow-action { grid-column:2; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px }
+.workflow-count { background:#fff5de; color:var(--amber); font-size:12px; font-weight:600; padding:2px 7px; border-radius:6px }
 .step .icon,.files-link .icon { width:15px; height:15px }
 .files-link { margin:5px 0 0 36px; padding-inline:0; font-size:13px; gap:3px }
 .loading { padding:48px 24px; text-align:center; color:var(--muted); display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:12px }
@@ -767,7 +769,7 @@ const Triage = (() => {
   // sometimes has an empty pull_requests array, so never infer approval or
   // a unique PR from its SHA. Point at the attempt and ask for confirmation.
   function heldWorkflow(rows, pr, first) {
-    const found = rows.find(row =>
+    const matches = rows.filter(row =>
       row.status === "completed" && row.conclusion === "action_required" &&
       row.event === "pull_request" && row.head_sha === pr.sha &&
       row.head_branch === first.head.ref && row.head_repository?.id === first.head.repo.id &&
@@ -778,8 +780,10 @@ const Triage = (() => {
       // Ignore stale and ambiguous results regardless of API sort order.
       !rows.some(other => other !== row && other.workflow_id === row.workflow_id &&
         (!validId(other.run_number) || other.run_number >= row.run_number)));
-    if (!found) return null;
-    return { url: "https://github.com/" + pr.repo + "/actions/runs/" +
+    // The strict run-number check above leaves at most one match per workflow.
+    if (!matches.length) return null;
+    const [found] = matches;
+    return { count:matches.length, url: "https://github.com/" + pr.repo + "/actions/runs/" +
       found.id + "/attempts/" + found.run_attempt };
   }
 
@@ -1456,7 +1460,7 @@ if (typeof module !== "undefined") module.exports = Triage;
   function advice(item) {
     const aside = el("aside"), list = el("ol");
     const isLive = !item.sample;
-    function step(title,body,cta,go,role) {
+    function step(title,body,cta,go,role,workflowCount) {
       const li = el("li","step");
       li.append(el("span","step-num",String(list.children.length+1)),
         el("h4","step-title",title),el("p","",body));
@@ -1464,7 +1468,14 @@ if (typeof module !== "undefined") module.exports = Triage;
       if (go) {
         const link = typeof go === "function" ? button(cta,"plain",go) : external(cta,go,"plain");
         link.append(icon(typeof go === "function" ? "arrow" : "external"));
-        li.append(link);
+        if (workflowCount) {
+          const action = el("div","workflow-action");
+          const count = el("span","workflow-count",workflowCount + (workflowCount === 1 ? " workflow" : " workflows"));
+          count.id = "workflow-count";
+          link.setAttribute("aria-describedby",count.id);
+          action.append(link,count);
+          li.append(action);
+        } else li.append(link);
       }
       list.append(li);
       return li;
@@ -1534,7 +1545,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (!item.checks.length && !item.gaps.length) {
       if (item.workflowHold) step("Ask a maintainer to inspect this run",
         "GitHub reports action required for this branch and commit. Confirm the run belongs to this PR and check what it needs.",
-        "Open workflow run",item.workflowHold.url,"Maintainer");
+        "Open workflow run",item.workflowHold.url,"Maintainer",item.workflowHold.count);
       else step("Check workflow status",
         "No checks were reported for this commit. Look for pending approvals or disabled workflows.",
         "View on GitHub",item.url + "/checks");

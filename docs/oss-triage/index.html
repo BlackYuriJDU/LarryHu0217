@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3zc19I+etGLD3xv1NBvF5qaMSqGzwDQqftAketpWWIE='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pJ1H2WWL2o/FkOQRrvq6DPdNYVxdifOivKjOnWhNQWo='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -1493,23 +1493,30 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (pending.length && !bad.length) step("Wait for pending checks","One or more jobs haven’t finished. Refresh later to check again.",
       "Show pending",() => switchTab("main","Pending",true));
     if (item.status==="Draft") step("Review this draft","Confirm the remaining work with the author before requesting a review.","View on GitHub",item.url);
-    if (item.mergeBlocked && item.requested.length && !changes.length && !item.gaps.length) {
-      step("Review requested","GitHub lists " + item.requested.join(", ") +
-        " for review. This may be unrelated to the merge block.", "View review requests",item.url,"Requested reviewer");
+    function addCurrentComment() {
+      const comment = Triage.currentComment(item);
+      if (comment) step("Read the review comments",
+        "A reviewer commented on this commit. Check whether any feedback is still open.",
+        "Open review",comment.url,"PR author");
+    }
+    // A merge block and a current review comment are independent signals.
+    if (item.mergeBlocked && !item.gaps.length) {
+      if (item.requested.length && !changes.length) {
+        step("Review requested","GitHub lists " + item.requested.join(", ") +
+          " for review. This may be unrelated to the merge block.", "View review requests",item.url,"Requested reviewer");
+      }
+      addCurrentComment();
     }
     if (!list.children.length) {
       const ok = item.checks.every(j => j.state === "Passed");
       if (!ok) step("Check inconclusive results","Skipped, neutral or unknown jobs need a closer look.",
         "Show other checks",() => switchTab("main","Other",true));
       else {
-        const comment = Triage.currentComment(item);
         const update = "This branch is behind " + item.base + ". Check whether the project requires an update.";
         if (item.requested?.length) step("Review already requested",
           "GitHub lists " + item.requested.join(", ") + " for review. Check for feedback before asking again." +
           (item.behind ? " " + update : ""), "View review requests",item.url,"Requested reviewer");
-        if (comment) step("Read the review comments",
-          "A reviewer commented on this commit. Check whether any feedback is still open.",
-          "Open review",comment.url,"PR author");
+        addCurrentComment();
         if (item.behind && !item.requested?.length) step("Check branch updates",update,"Open pull request",item.url,"PR author");
         if (item.mergeUnstable) step("Check the target and required checks",
           "GitHub reports an unstable merge state despite the passing checks shown here. Compare this branch with " +

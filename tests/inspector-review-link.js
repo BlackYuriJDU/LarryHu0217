@@ -45,8 +45,16 @@ async page => {
       await page.getByRole("button",{name:"Inspect",exact:true}).click();
       await next.locator(".step-title").first().waitFor({timeout:4000});
       expect((await links()).includes(reviewLink),"Missing clean PR review link");
+      const warning = page.locator("#report .merge-notice");
+      expect((await warning.innerText()).includes("Merge requirements unverified"),"Missing anonymous warning");
+      expect(await warning.locator("a").getAttribute("href") === pr,"Wrong merge box link");
+      await warning.locator("summary").click();
+      const cmd = await warning.locator("code").innerText();
+      expect(cmd.includes(pr) && cmd.includes(sha) && cmd.includes("HEAD_MOVED"),"Command is not pinned to the displayed PR");
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Command overflows viewport");
       gate = "blocked";
       await refresh();
+      expect(await warning.count() === 0,"Explicit block must replace the fallback");
       expect((await next.locator(".step-title").first().innerText()).includes("Merge blocked"),"Block must come first");
       expect((await next.innerText()).includes("Requested reviewer"),"Lost reviewer request");
       expect((await links()).filter(href => href === reviewLink).length === 1,"Expected one current review link on blocked PR");

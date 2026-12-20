@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pJ1H2WWL2o/FkOQRrvq6DPdNYVxdifOivKjOnWhNQWo='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2zjR5yngKFa5AN0tfIvJm1HKISHu26t50bIySgF3p5U='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -74,6 +74,18 @@ nav { gap:26px }
 .privacy { font-weight:450; gap:6px }
 #error,.warning { background:#fffaed; border:1px solid #efd9a5; color:#6b4308; border-radius:10px; margin-top:18px; padding:13px 16px; font-size:14px; overflow-wrap:anywhere }
 .warning { margin:0 26px 18px }
+.merge-notice { line-height:1.5 }
+.merge-notice strong { display:block; font-size:15px }
+.merge-notice a { color:inherit; text-decoration:underline; text-underline-offset:3px }
+.merge-notice details { margin-top:8px; font-size:13px; color:var(--body) }
+.merge-notice summary { color:var(--green); font-weight:620 }
+.merge-notice p { margin:9px 0 0 }
+.merge-notice .snippet { margin-top:9px }
+.merge-notice code { white-space:pre-wrap; overflow-wrap:anywhere }
+@media(max-width:570px) {
+  .merge-notice .snippet { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
+  .merge-notice .snippet button { justify-self:end }
+}
 #error button { margin-left:10px; text-decoration:underline; color:inherit }
 #report { background:#fff; border:1px solid #d6e0da; border-radius:17px; box-shadow:0 4px 10px #16352904,0 14px 34px #16352904; margin-top:28px; scroll-margin:16px; overflow:clip; min-height:100px }
 #report:empty { display:none }
@@ -545,7 +557,7 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
   <p>Duplicate links count once. The queue groups urgent items first. Select a row to inspect it, or preview a short update to share. Choose <strong>Links only</strong> to copy the public links you inspected and paste them back later. Links that could not be read are omitted. Nothing gets posted. The queue stays in this tab until you start a new inspection or reload.</p>
   <p>GitHub limits anonymous reads. A PR normally takes five requests and an issue takes two. A short reference or a PR with no checks can require an extra lookup. Links are checked one at a time. Stop keeps completed results. Open a row to refresh just that item.</p>
   <h3>Pull requests</h3>
-  <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. If checks are missing, the page looks for a workflow needing action on the same branch and commit. Confirm the PR on GitHub before acting. Reviews on earlier commits are labeled. GitHub’s branch rules and unresolved threads still need a separate check before merging.</p>
+  <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. If checks are missing, the page looks for a workflow needing action on the same branch and commit. Confirm the PR on GitHub before acting. Reviews on earlier commits are labeled. Anonymous results can miss merge blocks even with passing checks and approval. Check the merge box on GitHub or use the optional signed-in command in your own terminal. Your GitHub credentials stay outside this page.</p>
   <h3>Issues</h3>
   <p>See assignees and pull requests mentioned in the timeline. Select Inspect next to a PR to check it here. An unlinked PR can still exist, so search the repository before starting work.</p>
   <h3>Data &amp; privacy</h3>
@@ -866,7 +878,8 @@ const Triage = (() => {
       checks:counts(item.checks), reviews:counts(item.people),
       requested:item.requested.length, hold:!!item.workflowHold,
       conflicts:item.mergeUnknown ? "unknown" : item.conflict ? "reported" : "none reported",
-      gate:["Closed","Merged"].includes(item.status) ? "closed" : item.mergeState
+      gate:["Closed","Merged"].includes(item.status) ? "closed" :
+        item.mergeState === "clean" ? "unverified" : item.mergeState
     };
   }
 
@@ -908,6 +921,13 @@ const Triage = (() => {
     };
   }
 
+  // Anonymous reads may say clean even when the signed-in GitHub view says blocked.
+  function unverified(item) {
+    return item?.kind === "pull" && !item.sample && ["Open","Draft"].includes(item.status) &&
+      !item.mergeBlocked && !item.conflict;
+  }
+  const mergeWarning = "Merge requirements unverified";
+
   function summary(item) {
     const lines = [(item.sample ? "[Example] " : "") + item.repo + "#" + item.number +
       " · " + item.title + " (" + item.status + ")"];
@@ -921,6 +941,7 @@ const Triage = (() => {
       for (const job of jobs.filter(j => j.state !== "Passed")) lines.push("- " + job.name + " · " + job.state);
       if (item.requested.length) lines.push("Review requested from " + item.requested.join(", "));
       if (item.conflict) lines.push("GitHub reported merge conflicts.");
+      if (unverified(item)) lines.push(mergeWarning + ". Check the merge box on GitHub.");
       if (item.mergeBlocked) lines.push("Merge blocked on GitHub. Open the PR to check the remaining requirements.");
       if (item.mergeUnknown) lines.push("Merge status unknown.");
       if (item.mergeUnstable) lines.push("GitHub reports an unstable merge state. Check the target branch and required checks.");
@@ -1012,7 +1033,7 @@ const Triage = (() => {
     if (currentComment(item)) return flag(8,"Review comments","info","message");
     if (item.behind) return flag(8,"Behind target","wait","branch");
     if (item.mergeUnstable) return flag(5,"Verify merge state","wait","alert");
-    return flag(9,"Verify reviews","good","check");
+    return flag(9,"Verify reviews","wait","alert");
   }
 
   function ordered(rows) {
@@ -1038,6 +1059,7 @@ const Triage = (() => {
       if (item.checks?.length) bits.push(item.checks.filter(j=>j.state==="Passed").length +
         "/" + item.checks.length + " reported checks passed");
       bits.push(label);
+      if (unverified(item)) bits.push(mergeWarning);
       if (item.mergeBlocked && label !== "Merge blocked") bits.push("Merge blocked");
       if (item.conflict && label !== "Merge conflict") bits.push("Merge conflict");
       if (item.people.some(p=>p.state==="Changes requested") && label!=="Changes requested")
@@ -1049,15 +1071,26 @@ const Triage = (() => {
     return lines.join("\n");
   }
   // Only a live pull request with its full head can supply a shell command.
-  function cliCommand(item) {
+  function validTarget(item) {
     if (item?.kind !== "pull" || item.sample ||
         typeof item.repo !== "string" || !name.test(item.repo) || /\/\.{1,2}$/.test(item.repo) ||
         !Number.isInteger(item.number) || item.number < 1 || item.number > 2147483647 ||
-        typeof item.sha !== "string" || !fullSha.test(item.sha)) return null;
+        typeof item.sha !== "string" || !fullSha.test(item.sha)) return false;
+    return true;
+  }
+  function verifyCommand(item) {
+    if (!unverified(item) || !validTarget(item)) return null;
+    const pr = "https://github.com/" + item.repo + "/pull/" + item.number;
+    return "gh pr view '" + pr + "' --json headRefOid,mergeStateStatus,state --jq '" +
+      'if .headRefOid != "' + item.sha + '" then "HEAD_MOVED" elif .state != "OPEN" then .state ' +
+      "else .mergeStateStatus end'";
+  }
+  function cliCommand(item) {
+    if (!validTarget(item)) return null;
     return "python3 -IB pr_checks.py '" + item.repo + "#" + item.number + "' --sha " + item.sha;
   }
 
-  return { parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab };
+  return { parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1136,7 +1169,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       b.setAttribute("aria-pressed", String(b.dataset.sample === kind));
     }
   }
-  async function copy(value, origin) {
+  async function copy(value, origin, confirmation = "Summary copied.") {
     try {
       await navigator.clipboard.writeText(value);
       const prior = Array.from(origin.childNodes);
@@ -1144,7 +1177,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       origin.disabled = true;
       origin.replaceChildren(icon("check"), "Copied");
       if ($("#cli").open) $("#cli-notice").textContent = "Command copied.";
-      else announce("Summary copied.");
+      else announce(confirmation);
       setTimeout(() => { origin.replaceChildren(...prior); origin.disabled = false; }, 1700);
     } catch {
       const area = $("#fallback textarea");
@@ -1530,6 +1563,23 @@ if (typeof module !== "undefined") module.exports = Triage;
     return aside;
   }
 
+  function mergeNotice(item) {
+    const note = el("div","warning merge-notice");
+    note.append(el("strong","",Triage.mergeWarning),
+      "Public results can miss a block. ",external("Check the merge box on GitHub",item.url),".");
+    const command = Triage.verifyCommand(item);
+    if (!command) return note;
+    const more = el("details"), snippet = el("div","snippet");
+    const copyButton = button("Copy","plain",ev=>copy(command,ev.currentTarget,"Command copied."),"copy");
+    copyButton.setAttribute("aria-label","Copy signed-in check");
+    snippet.append(el("code","",command),copyButton);
+    more.append(el("summary","","Check with GitHub CLI"),
+      el("p","","Run this read-only command in your terminal after signing in to GitHub CLI. Your credentials stay on your device."),
+      snippet,el("p","","BLOCKED means a requirement remains. For HEAD_MOVED, refresh this PR first. For any other result, confirm the requirements on GitHub before merging."));
+    note.append(more);
+    return note;
+  }
+
   function present(item) {
     current = item;
     tab = "main";
@@ -1540,6 +1590,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     report.setAttribute("aria-busy","false");
     report.replaceChildren(overview(item));
     if (item.gaps.length) report.append(el("div","warning",item.gaps.join(" ")));
+    if (Triage.unverified(item)) report.append(mergeNotice(item));
     const panels = el("div","panels");
     panels.append(panel(item),advice(item));
     report.append(panels);
@@ -1547,6 +1598,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     showCommand(item);
     announce((item.sample ? "Example. " : "Results. ") + item.title + ". " +
       (item.gaps.length ? "Incomplete results. " : "") +
+      (Triage.unverified(item) ? Triage.mergeWarning + ". " : "") +
       (item.comparison?.lines?.length ? item.comparison.lines.join(". ") + ". " : "") +
       $(".step-title").textContent);
   }
@@ -1609,6 +1661,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     const identity = el("span","queue-id",source.repo + " #" + source.number);
     identity.prepend(icon(!item ? "alert" : item.kind === "pull" ? "pull" : "issue"));
     body.append(identity,el("span","queue-title",item ? item.title : error));
+    if (Triage.unverified(item)) body.append(el("span","queue-block",Triage.mergeWarning));
     if (item?.mergeBlocked && p.label !== "Merge blocked")
       body.append(el("span","queue-block","Merge blocked"));
     const signal = el("span","queue-signal");

@@ -1,4 +1,4 @@
-// node --test tests/inspector.test.cjs. All GitHub responses are fictional.
+// node --test tests/inspector.test.cjs. Offline fixtures include reduced public observations.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
@@ -83,7 +83,7 @@ test("partial reads do not replace the last complete check",async () => {
   const compare=T.historyForTab(), a=await inspect("clean"), b=await inspect("blocked");
   compare(a);
   assert.deepEqual(compare({...b,gaps:["missing"]}),{incomplete:true});
-  assert.match(compare(b).lines.join(" "),/clean → blocked/);
+  assert.match(compare(b).lines.join(" "),/unverified → blocked/);
   assert.deepEqual(compare(b).lines,[]);
 });
 test("same count replacements are detected while order changes are ignored",async () => {
@@ -102,4 +102,65 @@ test("evict the oldest of six and distinguish heads with identical short prefixe
   assert.equal(compare({...a,number:1}),null);
   const next=sha.slice(0,39)+"b";
   assert.ok(compare({...a,number:6,sha:next}).lines[0].includes(next));
+});
+
+// Reduced public observations, 2026-12-20 UTC. For all four, the signed-in
+// merge state was BLOCKED but both anonymous PR reads returned clean.
+const observations = [
+  ["cli/cli",15349,"6c1c97ccb77f28a4a7c7f7d471dcb2152d5a42f4",14,19,2,true],
+  ["cli/cli",15256,"c0dee88ead5231023106e5853c0475af04292196",11,0,1,true],
+  ["pytest-dev/pytest",15555,"c15cd416a538aa792caab74bb11f46e0a78914aa",36,0,0,true],
+  ["python/cpython",161949,"e6a07f0345b8eecf194119e541a06f082e587e51",63,0,0,false]
+];
+for (const [repo,number,head,passed,skipped,requested,comment] of observations) {
+  test(repo + "#" + number + " cannot verify merge requirements anonymously", async () => {
+    const pr = "https://github.com/" + repo + "/pull/" + number;
+    const client = api(async address => {
+      const path = new URL(address).pathname;
+      if (path.endsWith("/pulls/" + number)) return Response.json({
+        number, title:"Example", head:{sha:head,ref:"feature"}, base:{ref:"main"},
+        state:"open",mergeable:true,mergeable_state:"clean",
+        requested_reviewers:Array.from({length:requested},(_,i)=>({login:"user"+i}))
+      });
+      if (path.endsWith("/reviews")) return Response.json([{
+        id:42,user:{id:1,login:"reviewer"},commit_id:head,state:comment?"COMMENTED":"APPROVED"
+      }]);
+      if (path.endsWith("/check-runs")) return Response.json({
+        total_count:passed+skipped,
+        check_runs:Array.from({length:passed+skipped},(_,i)=>({
+          id:i+1,name:"job "+i,head_sha:head,status:"completed",conclusion:i<passed?"success":"skipped"
+        }))
+      });
+      if (path.endsWith("/status")) return Response.json({sha:head,total_count:0,statuses:[]});
+      throw Error("Unexpected request");
+    });
+    const item = await client.read(client.parse(pr),new AbortController().signal);
+    assert.deepEqual(item.gaps,[]);
+    assert.equal(item.checks.length,passed+skipped);
+    assert.equal(item.mergeBlocked,false);
+    assert.equal(client.unverified(item),true);
+    for (const text of [client.summary(item),client.handoff([{item}])]) {
+      assert.match(text,/Merge requirements unverified/);
+      assert.doesNotMatch(text,/Merge blocked|ready to merge/i);
+    }
+    assert.notEqual(client.priority(item).tone,"good");
+    if (comment) assert.equal(client.currentComment(item).url,pr+"#pullrequestreview-42");
+    const cmd=client.verifyCommand(item);
+    assert.ok(cmd.includes(pr) && cmd.includes(head) && cmd.includes("HEAD_MOVED"));
+  });
+}
+
+test("no misleading fallback or signed-in command for ineligible inputs",async () => {
+  const clean=await inspect("clean");
+  for (const fields of [{sample:true},{kind:"issues"},{status:"Closed"},{status:"Merged"},
+                        {mergeBlocked:true},{conflict:true}]) {
+    const item={...clean,...fields};
+    assert.equal(T.unverified(item),false);
+    assert.equal(T.verifyCommand(item),null);
+    assert.doesNotMatch(T.summary({...item,linked:[]}),/Merge requirements unverified/);
+  }
+  for (const fields of [{repo:"user/repo;exit"},{repo:"user/.."},{number:-1},
+                        {sha:"a".repeat(7)},{sha:sha+";exit"},{number:1.5}])
+    assert.equal(T.verifyCommand({...clean,...fields}),null);
+  assert.equal(T.verifyCommand({...clean,url:"https://evil.invalid/"}),T.verifyCommand(clean));
 });

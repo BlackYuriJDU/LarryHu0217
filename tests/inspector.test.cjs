@@ -94,6 +94,7 @@ test("same count replacements are detected while order changes are ignored",asyn
   const diff=compare({...a,checks:[{name:"new",state:"Passed"}],requested:["@one","@three"],
     people:[{...a.people[0],name:"another"}]});
   assert.equal(diff.lines.length,3);
+  assert.deepEqual(diff.labels,["Checks changed","Review activity"]);
   assert.doesNotMatch(diff.lines.join(" "),/@three|another/);
 });
 test("evict the oldest of six and distinguish heads with identical short prefixes",async () => {
@@ -102,6 +103,53 @@ test("evict the oldest of six and distinguish heads with identical short prefixe
   assert.equal(compare({...a,number:1}),null);
   const next=sha.slice(0,39)+"b";
   assert.ok(compare({...a,number:6,sha:next}).lines[0].includes(next));
+});
+
+test("queue labels summarize each signal once and leave priority and sharing unchanged",async () => {
+  const compare=T.historyForTab(), a=await inspect("clean");
+  a.time="9:15";
+  assert.equal(compare(a),null);
+  assert.deepEqual(compare(a).labels,[]);
+  const b={...a,sha:"b".repeat(40),status:"Draft",checks:[{name:"build",state:"Failed"}],
+    requested:["@reader"],people:[],conflict:true,mergeState:"dirty"};
+  const diff=compare(b);
+  assert.equal(diff.time,"9:15");
+  assert.deepEqual(diff.labels,["New commit","PR status changed","Checks changed","Review activity","Merge status changed"]);
+  assert.equal(diff.lines.length,7);
+  const annotated={...b,comparison:diff};
+  assert.deepEqual(T.priority(annotated),T.priority(b));
+  assert.equal(T.handoff([{item:annotated}]),T.handoff([{item:b}]));
+  assert.equal(T.ordered([{item:a},{item:annotated}])[0].item,annotated);
+});
+
+test("a partial first read cannot establish a baseline and a partial refresh cannot advance it",async () => {
+  const compare=T.historyForTab(), a=await inspect("clean"), b=await inspect("blocked");
+  assert.equal(compare({...a,gaps:["Missing reviews"]}),null);
+  assert.equal(compare(a),null);
+  assert.deepEqual(compare({...b,gaps:["Missing checks"]}),{incomplete:true});
+  assert.deepEqual(compare(b).labels,["Merge status changed"]);
+  assert.deepEqual(compare({...b,workflowHold:{}}).labels,["Checks changed"]);
+});
+
+test("five unique targets are read serially and duplicates keep the explicit PR route",async () => {
+  const refs=["example/widgets#7",url,...[8,9,10,11].map(n=>"example/widgets#"+n)];
+  const targets=T.parseMany(refs.join("\n"));
+  assert.equal(targets.length,5);
+  assert.equal(targets[0].kind,"pull");
+  assert.throws(()=>T.parseMany([...refs,"example/widgets#12"].join("\n")),/five/);
+  const calls=[];
+  let active=0, peak=0;
+  const client=api(async address=>{
+    peak=Math.max(peak,++active);
+    await Promise.resolve();
+    active--;
+    calls.push(new URL(address).pathname);
+    return new Response(null,{status:404});
+  });
+  const rows=await client.scan(targets,new AbortController().signal);
+  assert.equal(peak,1);
+  assert.ok(rows.every(r=>r.error && !r.item));
+  assert.deepEqual(calls,targets.map(t=>"/repos/"+t.repo+"/"+(t.kind==="pull"?"pulls":"issues")+"/"+t.number));
 });
 
 // Reduced public observations, 2026-12-20 UTC. For all four, the signed-in

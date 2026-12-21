@@ -9,7 +9,7 @@ async page => {
   const pair = [pr+"7",pr+"9"].join("\n");
   const requests = [], unexpected = [];
   const expect = (ok,message) => { if (!ok) throw Error(message); };
-  let head, mode, resume, started;
+  let head, mode, resume, started, outcomes;
   const mock = async route => {
     const request = route.request(), url = request.url().split("?")[0];
     if (url === origin) return route.fulfill({path:"docs/oss-triage/index.html",contentType:"text/html"});
@@ -34,6 +34,16 @@ async page => {
     }});
     if (path === "issues/8") return route.fulfill({headers,json:{number:8,title:"Issue",state:"open",assignees:[]}});
     if (path.endsWith("/timeline") || path.endsWith("/reviews")) return route.fulfill({headers,json:[]});
+    if (outcomes && path.startsWith("commits/"+head+"/")) {
+      if (path.endsWith("/check-runs")) {
+        const runs = outcomes.map((result,i) => ({
+          id:i+1,name:"job "+i,head_sha:head,status:result === "pending" ? "queued" : "completed",conclusion:result
+        }));
+        return route.fulfill({headers,json:{total_count:runs.length,check_runs:runs}});
+      }
+      if (path.endsWith("/status") && mode === "missing-status") return route.fulfill({status:503,headers});
+      if (path.endsWith("/status")) return route.fulfill({headers,json:{sha:head,total_count:0,statuses:[]}});
+    }
     if (path.endsWith("/check-runs")) return route.fulfill({headers,json:{total_count:0,check_runs:[]}});
     if (path.endsWith("/status")) return route.fulfill({headers,json:{
       sha:path.split("/")[1],total_count:1,statuses:[{id:1,context:"build",state:"success"}]
@@ -58,7 +68,7 @@ async page => {
   };
   await page.route("**/*",mock);
   try {
-    for (const width of [1280,375,320]) {
+    for (const width of [1280,761,375,320]) {
       await page.setViewportSize({width,height:900});
       await page.goto(origin);
       expect(await refresh.count() === 0 && await page.locator(".queue-change").count() === 0,"Demo controls");
@@ -123,9 +133,33 @@ async page => {
       mode = "";
       await scan();
       expect(await label(7) === "First check" && await label(9) === "No change","First complete read");
+
+      // HorneroOS/qa #129 at d66901f had two passes and a skipped CodeRabbit check.
+      for (const [results,summary,priority] of [
+        [["success","success","skipped"],"2 passed · 1 skipped","Check results"],
+        [["skipped","skipped"],"2 skipped","Check results"],
+        [["failure","pending","skipped","neutral"],"1 failed · 1 pending · 1 skipped · 1 neutral","1 failure"],
+        [["success","failure"],"1/2 passed","1 failure"],
+        [[],"No results","No checks"]
+      ]) {
+        outcomes = results;
+        await scan();
+        const signal = row(7).locator(".queue-signal");
+        expect(await signal.textContent() === summary,"Queue summary: "+summary);
+        expect(await row(7).locator(".queue-state").textContent() === priority,"Queue priority: "+priority);
+        expect(await row(9).locator(".check-ratio").textContent() === "1/1 passed","Passing row");
+        expect(await signal.evaluate(s => s.scrollWidth <= s.clientWidth + 1),"Signal overflow at "+width);
+        expect(requests.length === 10,"Extra requests for "+summary);
+      }
+      outcomes = ["success","skipped"];
+      mode = "missing-status";
+      await scan();
+      expect(await row(7).locator(".queue-signal").textContent() === "Partial data","Incomplete check data");
+      outcomes = undefined;
+      mode = "";
     }
     expect(unexpected.length === 0,"Unexpected requests: "+unexpected.join(", "));
-    return "PASS queue at 1280, 375 and 320px. PR pair 10 GETs, mixed queue 12, rate limit 1, stop 6.";
+    return "PASS queue at 1280, 761, 375 and 320px. PR pair 10 GETs, mixed queue 12, rate limit 1, stop 6.";
   } finally {
     if (resume) resume();
     await page.unroute("**/*",mock);

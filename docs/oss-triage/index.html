@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-33KUMv99P44Igf9MwwocI14LaI0oCqw6QSemkcA0XgE='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yqNVsVCf+oVLOf9KBugAjz8Vk2z4AlyyfivdFl033AQ='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -365,6 +365,7 @@ body { background:radial-gradient(ellipse 70% 360px at 53% 0,#e7f4ed85,transpare
 .queue-id .icon { color:#397664; width:16px; height:16px }
 .queue-title { font-weight:570; letter-spacing:-.12px; font-size:15.5px; line-height:1.35; overflow-wrap:anywhere }
 .queue-signal { font-size:13px; font-variant-numeric:tabular-nums; color:var(--body); gap:7px }
+.check-ratio { text-wrap:balance }
 .queue-signal .track { height:5px; width:82%; max-width:110px; gap:2px; margin:0 }
 .queue-signal .track i { border-radius:1px }
 .queue-state { padding:5px 9px; font-size:13px; line-height:1.35; font-weight:560; border-radius:7px; gap:6px; justify-self:start }
@@ -1680,6 +1681,13 @@ if (typeof module !== "undefined") module.exports = Triage;
     present(row.item);
     jumpToReport();
   }
+  function queueCheckSummary(jobs) {
+    const counts = new Map([["Passed",0]]);
+    for (const {state} of jobs) counts.set(state,(counts.get(state) || 0) + 1);
+    if (!counts.has("Skipped")) return counts.get("Passed") + "/" + jobs.length + " passed";
+    return [...counts].filter(([,n]) => n)
+      .map(([state,n]) => n + " " + state.toLowerCase()).join(" · ");
+  }
   function queueRow(row) {
     const {item,target:ref,error} = row;
     const p = Triage.priority(item);
@@ -1709,8 +1717,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       const checksMissing = item.gaps.some(g=>!g.startsWith("Reviews"));
       if (checksMissing || !jobs.length) signal.append(el("span","dim",checksMissing ? "Partial data" : "No results"));
       else {
-        const passed = jobs.filter(j=>j.state==="Passed").length;
-        const count = el("span","check-ratio",passed + "/" + jobs.length + " passed");
+        const count = el("span","check-ratio",queueCheckSummary(jobs));
         const track = meter(jobs).querySelector(".track");
         signal.append(count,track);
       }

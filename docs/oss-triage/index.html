@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yqNVsVCf+oVLOf9KBugAjz8Vk2z4AlyyfivdFl033AQ='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Hax6vREBi7b/c+j92vEENMHFNkfZSN2aXAlMHYPbsG4='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -563,7 +563,7 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
   <p>Paste up to five public GitHub PR or issue links, one per line. Short references like <code>owner/repo#123</code> work too. Press Shift + Enter to add a new line on desktop. Select <strong>Inspect</strong> when you’re ready. Examples use fictional data and work offline.</p>
   <h3>Triage queue</h3>
   <p>Duplicate links count once. The queue groups urgent items first. Select a row to inspect it, or preview a short update to share. Choose <strong>Links only</strong> to copy the public links you inspected and paste them back later. Links that could not be read are omitted. Nothing gets posted. The queue stays in this tab until you start a new inspection or reload.</p>
-  <p>GitHub limits anonymous reads. A PR normally takes five requests and an issue takes two. A short reference or a PR with no checks can require an extra lookup. Links are checked one at a time. Stop keeps completed results. Use <strong>Refresh all</strong> to recheck the displayed queue, or open a row to refresh just that item. PR changes compare the latest results with the last complete check in this tab. The page remembers up to five PRs until you reload.</p>
+  <p>GitHub limits anonymous reads. For two open PRs in the same repository, <strong>Check merge order</strong> optionally reads up to 100 conversation comments per PR in two extra requests. It looks for explicit wording in English. Refresh clears the hint. A PR normally takes five requests and an issue takes two. A short reference or a PR with no checks can require an extra lookup. Links are checked one at a time. Stop keeps completed results. Use <strong>Refresh all</strong> to recheck the displayed queue, or open a row to refresh just that item. PR changes compare the latest results with the last complete check in this tab. The page remembers up to five PRs until you reload.</p>
   <h3>Pull requests</h3>
   <p>See check runs, commit statuses and each reviewer’s latest decision. Select a job to inspect it on GitHub. If checks are missing, the page looks for a workflow needing action on the same branch and commit. Confirm the PR on GitHub before acting. Reviews on earlier commits are labeled. Anonymous results can miss merge blocks even with passing checks and approval. Check the merge box on GitHub or use the optional signed-in command in your own terminal. Your GitHub credentials stay outside this page.</p>
   <h3>Issues</h3>
@@ -1107,7 +1107,40 @@ const Triage = (() => {
     return "python3 -IB pr_checks.py '" + item.repo + "#" + item.number + "' --sha " + item.sha;
   }
 
-  return { parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
+  // A conversation hint is separate from priority and never proves a merge block.
+  function dependencyEvidence(comments, other) {
+    let evidence = null;
+    for (const comment of comments) {
+      if (typeof comment?.body !== "string" || !validId(comment.id)) return null;
+      const body = comment.body;
+      if (/```|~~~|<!--/.test(body)) continue;
+      for (const raw of body.split(/\r?\n/)) {
+        const line = raw.replace(/`[^`]*`/g, " ").trim();
+        if (/^>|\x60/.test(line) || !line.includes("#" + other)) continue;
+        // A later mention can withdraw an earlier instruction.
+        evidence = null;
+        if (/\?|\b(?:no|not|never|without|unless|ignore|instead|neither|if|cancelled|obsolete|optional|independent|retracted|disregard)\b|n['’]t\b/i.test(line)) continue;
+        const match = /\b(?:this (?:pr|pull request) (?:depends on|must (?:to )?be merged after(?: merge)?|needs to (?:wait for|merge after)) #([1-9]\d*)|once #([1-9]\d*) is merged,? (?:i|we)(?: will|['’]ll) (?:update|merge|rebase))\b/i.exec(line);
+        if (match && Number(match[1] || match[2]) === other && line.match(/#\d+/g).every(ref => ref === "#" + other))
+          evidence = comment.id;
+      }
+    }
+    return evidence;
+  }
+
+  async function checkPair(pair, signal) {
+    const hints = [];
+    for (const item of pair) {
+      const other = pair.find(pr => pr !== item);
+      const {body, next} = await github(item.repo + "/issues/" + item.number + "/comments?per_page=100", signal);
+      ensure(!next && Array.isArray(body), "Conversation coverage is incomplete.");
+      const id = dependencyEvidence(body, other.number);
+      if (id) hints.push({item, other, url:item.url + "#issuecomment-" + id});
+    }
+    return hints.length === 1 ? hints[0] : null;
+  }
+
+  return { dependencyEvidence, checkPair, parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1672,6 +1705,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     $("#input-help").classList.toggle("expanded",lines.length>1);
   }
   function openRow(row) {
+    cancelConversation();
     if (!row.item) {
       inspect(row.target.url,{keepBatch:true});
       return;
@@ -1742,7 +1776,48 @@ if (typeof module !== "undefined") module.exports = Triage;
   }
   $("#format-text").addEventListener("click",()=>formatUpdate(false));
   $("#format-links").addEventListener("click",()=>formatUpdate(true));
+  let conversationRead = null;
+  function cancelConversation() {
+    conversationRead?.abort();
+    conversationRead = null;
+  }
+
+  function offerDependencyCheck() {
+    const pair = batch.map(row => row.item);
+    if (pair.length !== 2 || !pair.every(pr => pr?.kind === "pull" && pr.status === "Open" && !pr.sample)
+        || pair[0].repo.toLowerCase() !== pair[1].repo.toLowerCase()) return;
+    const panel = el("div","queue-note");
+    panel.style.flexWrap = "wrap";
+    const result = el("span","","Reads two public conversations on GitHub.");
+    result.setAttribute("role","status");
+    const check = button("Check merge order","btn",async () => {
+      const controller = conversationRead = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      check.disabled = true;
+      result.textContent = "Checking PR conversations…";
+      try {
+        const hint = await Triage.checkPair(pair, controller.signal);
+        if (conversationRead !== controller) return;
+        if (hint) {
+          result.replaceChildren("Possible dependency: #" + hint.item.number + " may need to wait for #" +
+            hint.other.number + " to merge. ", external("View supporting comment",hint.url));
+        } else {
+          result.textContent = "No clear merge order found in the comments. Check both PRs on GitHub.";
+        }
+      } catch (err) {
+        result.textContent = "Merge order unknown. " + Triage.message(err);
+      } finally {
+        clearTimeout(timer);
+        if (conversationRead === controller) conversationRead = null;
+        check.disabled = false;
+      }
+    });
+    panel.append(check,result);
+    report.append(panel);
+  }
+
   function showQueue(move=false) {
+    cancelConversation();
     parentIssue = current = null;
     const sample=batch===demoBatch;
     $("#error").hidden = true;
@@ -1790,6 +1865,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       "Sorted by priority. Open an item to see details or refresh it.");
     note.prepend(icon("queue"));
     report.replaceChildren(header,columns,lines,note);
+    if (!sample) offerDependencyCheck();
     report.setAttribute("aria-busy","false");
     const n=batch.filter(r=>r.item && !r.item.gaps.length).length;
     announce((sample ? "Example. " : "") + "Triage queue. " + n + " of " + batch.length + " complete.");
@@ -1797,6 +1873,7 @@ if (typeof module !== "undefined") module.exports = Triage;
   }
 
   function stop() {
+    cancelConversation();
     if (active) active.abort();
     active = null;
     submit.disabled = false;

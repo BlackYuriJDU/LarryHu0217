@@ -27,10 +27,12 @@ async page => {
       await new Promise(resolve => { resume = resolve; started(); });
       return route.abort();
     }
+    if (path.endsWith("/comments")) return route.fulfill({headers,json:number === 7 ?
+      [{id:42,body:"This PR depends on #9"}] : [{id:43,body:"Related to #7"}]});
     const sha = number === 7 ? head : "b".repeat(40);
     if (path === "pulls/7" || path === "pulls/9") return route.fulfill({headers,json:{
       number, title:number === 7 ? "Fix date picker keyboard navigation" : "Update installation instructions",
-      state:"open",head:{sha,ref:"feature"},base:{ref:"main"},mergeable:true,mergeable_state:"clean"
+      ...(mode === "merged" && number === 9 ? {state:"closed",merged_at:"2026-01-01T00:00:00Z"} : {state:"open"}),head:{sha,ref:"feature"},base:{ref:"main"},mergeable:true,mergeable_state:"clean"
     }});
     if (path === "issues/8") return route.fulfill({headers,json:{number:8,title:"Issue",state:"open",assignees:[]}});
     if (path.endsWith("/timeline") || path.endsWith("/reviews")) return route.fulfill({headers,json:[]});
@@ -68,6 +70,26 @@ async page => {
   };
   await page.route("**/*",mock);
   try {
+    await page.goto(origin);
+    const order = button("Check merge order");
+    expect(await order.count() === 0,"No demo dependency check");
+    head = "a".repeat(40);
+    for (const input of [pair, pair.split("\n").reverse().join("\n")]) {
+      await inspect(input);
+      const before = await page.locator(".queue-row").allTextContents();
+      requests.length = 0;
+      await order.focus();
+      await page.keyboard.press("Enter");
+      const link = page.getByText("View supporting comment");
+      await link.waitFor({timeout:2000});
+      expect(await link.getAttribute("href") === pr+"7#issuecomment-42","Canonical conversation link");
+      expect(requests.length === 2 && requests.every(x=>x.endsWith("/comments")),"Only two comment reads");
+      expect(JSON.stringify(before) === JSON.stringify(await page.locator(".queue-row").allTextContents()),"Ranking unchanged");
+      expect(await page.getByText("#7 may need to wait for #9").count() === 1,"Correct direction");
+    }
+    mode = "merged";
+    await scan();
+    expect(await order.count() === 0 && await page.getByText("View supporting comment").count() === 0,"Clear merged dependency");
     for (const width of [1280,761,375,320]) {
       await page.setViewportSize({width,height:900});
       await page.goto(origin);

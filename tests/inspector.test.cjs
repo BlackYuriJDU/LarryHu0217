@@ -212,3 +212,25 @@ test("no misleading fallback or signed-in command for ineligible inputs",async (
     assert.equal(T.verifyCommand({...clean,...fields}),null);
   assert.equal(T.verifyCommand({...clean,url:"https://evil.invalid/"}),T.verifyCommand(clean));
 });
+
+test("merge order requires explicit directional language in conversation", () => {
+  const evidence = (...lines) => T.dependencyEvidence(lines.map((body,i) => ({id:i+1,body})),9);
+  const first = "I think this PR must to be merged after merge #9, to update the reference.";
+  assert.equal(evidence(first),1);
+  assert.equal(evidence(first,"Sounds good regarding #9. Once #9 is merged, I will update `link`."),2);
+  assert.equal(evidence(first,"No longer waiting for #9"),null);
+  for (const line of ["Related to #9","This PR depends on #99","This PR depends on org/repo#9",
+    "No, this PR depends on #9","Does this PR depend on #9?","> This PR depends on #9",
+    "`This PR depends on #9`","This PR depends on #9 and #10","No need to be merged after #9"])
+    assert.equal(evidence(line),null,line);
+});
+
+test("opposing dependencies and incomplete conversations cannot establish an order", async () => {
+  const pair = [7,9].map(n=>T.parse("https://github.com/example/widgets/pull/"+n));
+  const client = api(async url => new Response(JSON.stringify([
+    {id:42,body:"This PR depends on #"+(url.includes("/7/") ? 9 : 7)}
+  ])));
+  assert.equal(await client.checkPair(pair),null);
+  const partial = api(async () => new Response("[]",{headers:{link:'<more>; rel="next"'}}));
+  await assert.rejects(partial.checkPair(pair),/incomplete/);
+});

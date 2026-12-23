@@ -186,6 +186,13 @@ aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line)
 .spinner { width:20px; height:20px; border-radius:50%; border:2px solid #b6d0c6; border-top-color:var(--green); animation:turn .9s linear infinite }
 @keyframes turn { to { transform:rotate(360deg) } }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important; animation:none!important } }
+.field-notes { margin-top:24px; border-block:1px solid var(--line); font-size:14px; line-height:1.55 }
+.field-notes summary { padding:16px 0; font-weight:620; color:var(--green) }
+.field-notes p { margin:0 0 16px; color:var(--muted) }
+.field-notes dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:20px 32px; margin:0 0 20px }
+.field-notes dt { font-weight:620 }
+.field-notes dd { margin:4px 0 0; color:var(--body) }
+.field-notes a { text-decoration:underline; text-underline-offset:3px }
 footer { padding:22px 0 30px; font-size:13px; color:var(--muted); flex-wrap:wrap; gap:8px }
 footer a { font-weight:550; gap:1px }
 footer .icon { width:15px; height:15px }
@@ -551,6 +558,29 @@ dialog textarea { padding:12px; background:#f7faf8; border:1px solid var(--line)
   <section id="report" aria-label="Inspection result" aria-busy="false" tabindex="-1">
     <noscript>Turn on JavaScript to inspect a public GitHub link or try the offline examples.</noscript>
   </section>
+  <details class="field-notes">
+    <summary>How four contributors used the inspector on real PRs</summary>
+    <p>These are individual contributors’ reports. The project links open their original feedback.</p>
+    <dl>
+      <div>
+        <dt><a href="https://github.com/LarryHu0217/oss-triage/issues/77#issuecomment-8006066475" target="_blank" rel="noopener noreferrer">Astro Docs</a> · Which green PR goes first?</dt>
+        <dd>The queue caught a missed review suggestion. After the fix, both PRs passed. A translated link still had to wait for the middleware change. That led to the new Check merge order button.</dd>
+      </div>
+      <div>
+        <dt><a href="https://github.com/LarryHu0217/oss-triage/issues/63#issuecomment-7880995580" target="_blank" rel="noopener noreferrer">CommBank-Server</a> · Is the description complete?</dt>
+        <dd>CI passed, but the contributor found changes missing from the description by reading the diff. Their feedback led to the Open Files changed shortcut.</dd>
+      </div>
+      <div>
+        <dt><a href="https://github.com/LarryHu0217/oss-triage/pull/70#issuecomment-7892495574" target="_blank" rel="noopener noreferrer">oem</a> · Should I change the patch?</dt>
+        <dd>On a local replay, the contributor saw three workflows waiting for maintainer action and left the patch alone.</dd>
+      </div>
+      <div>
+        <dt><a href="https://github.com/LarryHu0217/oss-triage/issues/77#issuecomment-7998320880" target="_blank" rel="noopener noreferrer">Stoa</a> · Should failures always come first?</dt>
+        <dd>The queue flagged four failures. The contributor chose a quick rebase first, then investigated the failing CI job.</dd>
+      </div>
+    </dl>
+    <p>Which PR did you open first, and why? <a href="https://github.com/LarryHu0217/oss-triage/issues/77" target="_blank" rel="noopener noreferrer">Share your comparison on GitHub</a>.</p>
+  </details>
 </main>
 <footer class="wrap">
   <span>Built by <a href="https://github.com/LarryHu0217" target="_blank" rel="noopener noreferrer">Liang Hu <svg class="icon"><use href="#i-external"/></svg></a></span>

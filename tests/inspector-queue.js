@@ -27,7 +27,8 @@ async page => {
       await new Promise(resolve => { resume = resolve; started(); });
       return route.abort();
     }
-    if (path.endsWith("/comments")) return route.fulfill({headers,json:number === 7 ?
+    if (path.endsWith("/comments") && mode === "unavailable") return route.fulfill({status:503,headers});
+    if (path.endsWith("/comments")) return route.fulfill({headers,json:number === 7 && mode !== "ambiguous" ?
       [{id:42,body:"This PR depends on #9"}] : [{id:43,body:"Related to #7"}]});
     const sha = number === 7 ? head : "b".repeat(40);
     if (path === "pulls/7" || path === "pulls/9") return route.fulfill({headers,json:{
@@ -72,11 +73,14 @@ async page => {
   try {
     await page.goto(origin);
     const order = button("Check merge order");
-    expect(await order.count() === 0,"No demo dependency check");
+    const badge = page.locator(".queue-dependency");
+    const ranking = () => page.locator(".queue-id,.queue-state").allTextContents();
+    expect(await order.count() === 0 && await badge.count() === 0,"No demo dependency check");
+    await page.setViewportSize({width:320,height:900});
     head = "a".repeat(40);
     for (const input of [pair, pair.split("\n").reverse().join("\n")]) {
       await inspect(input);
-      const before = await page.locator(".queue-row").allTextContents();
+      const before = await ranking();
       requests.length = 0;
       await order.focus();
       await page.keyboard.press("Enter");
@@ -84,12 +88,23 @@ async page => {
       await link.waitFor({timeout:2000});
       expect(await link.getAttribute("href") === pr+"7#issuecomment-42","Canonical conversation link");
       expect(requests.length === 2 && requests.every(x=>x.endsWith("/comments")),"Only two comment reads");
-      expect(JSON.stringify(before) === JSON.stringify(await page.locator(".queue-row").allTextContents()),"Ranking unchanged");
+      expect(JSON.stringify(before) === JSON.stringify(await ranking()),"Ranking unchanged");
+      expect(await badge.count() === 1 && await row(7).locator(".queue-dependency").innerText() === "May depend on #9","Only dependent row labeled");
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),"Badge fits mobile");
       expect(await page.getByText("#7 may need to wait for #9").count() === 1,"Correct direction");
+    }
+    for (const failure of ["ambiguous","unavailable"]) {
+      mode = failure;
+      await order.click();
+      await page.getByText(/No clear merge order|Merge order unknown/).waitFor({timeout:2000});
+      expect(await badge.count() === 0,"Clear stale badge on " + failure);
+      mode = "";
+      await order.click();
+      await badge.waitFor({timeout:2000});
     }
     mode = "merged";
     await scan();
-    expect(await order.count() === 0 && await page.getByText("View supporting comment").count() === 0,"Clear merged dependency");
+    expect(await badge.count() === 0 && await order.count() === 0 && await page.getByText("View supporting comment").count() === 0,"Clear merged dependency");
     for (const width of [1280,761,375,320]) {
       await page.setViewportSize({width,height:900});
       await page.goto(origin);

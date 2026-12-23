@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Hax6vREBi7b/c+j92vEENMHFNkfZSN2aXAlMHYPbsG4='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ri0jHfdQdS7DNzLNfyOZ67mh+Psv/tsevUKAM2Cx8lk='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -359,6 +359,11 @@ body { background:radial-gradient(ellipse 70% 360px at 53% 0,#e7f4ed85,transpare
 .queue-header .counter { background:var(--pale); color:var(--green); font-size:13px; border-radius:7px; height:22px; min-width:23px; font-weight:650 }
 .queue-header .btn { color:var(--green); min-height:35px; font-size:13px; padding:0 12px; gap:7px }
 .queue-actions { display:flex; gap:8px; flex-wrap:wrap }
+.queue-dependency {
+  justify-self:start; max-width:100%; overflow-wrap:anywhere;
+  color:#234e85; background:#edf4ff; border:1px solid #c4d9f5;
+  border-radius:6px; padding:2px 7px; font-size:12px; font-weight:600; line-height:1.45;
+}
 .queue-change { font-size:12.5px; line-height:1.4; color:var(--muted) }
 .queue-change.changed { font-weight:600; color:#325ea8 }
 .queue-columns,.queue-row { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 17% 20% 17px; align-items:center; column-gap:16px; padding-inline:26px }
@@ -1812,7 +1817,7 @@ if (typeof module !== "undefined") module.exports = Triage;
     conversationRead = null;
   }
 
-  function offerDependencyCheck() {
+  function offerDependencyCheck(rows) {
     const pair = batch.map(row => row.item);
     if (pair.length !== 2 || !pair.every(pr => pr?.kind === "pull" && pr.status === "Open" && !pr.sample)
         || pair[0].repo.toLowerCase() !== pair[1].repo.toLowerCase()) return;
@@ -1820,7 +1825,9 @@ if (typeof module !== "undefined") module.exports = Triage;
     panel.style.flexWrap = "wrap";
     const result = el("span","","Reads two public conversations on GitHub.");
     result.setAttribute("role","status");
+    const badge = el("span","queue-dependency");
     const check = button("Check merge order","btn",async () => {
+      badge.remove();
       const controller = conversationRead = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       check.disabled = true;
@@ -1829,6 +1836,8 @@ if (typeof module !== "undefined") module.exports = Triage;
         const hint = await Triage.checkPair(pair, controller.signal);
         if (conversationRead !== controller) return;
         if (hint) {
+          badge.textContent = "May depend on #" + hint.other.number;
+          rows.get(hint.item).querySelector(".queue-body").append(badge);
           result.replaceChildren("Possible dependency: #" + hint.item.number + " may need to wait for #" +
             hint.other.number + " to merge. ", external("View supporting comment",hint.url));
         } else {
@@ -1883,9 +1892,12 @@ if (typeof module !== "undefined") module.exports = Triage;
     columns.setAttribute("aria-hidden","true");
     for (const label of ["Pull request or issue","Checks / links","Status"]) columns.append(el("span","",label));
     const lines=el("ol","queue-lines");
+    const rows = new Map();
     for (const row of Triage.ordered(batch)) {
       const li=el("li");
-      li.append(queueRow(row));
+      const line = queueRow(row);
+      rows.set(row.item,line);
+      li.append(line);
       lines.append(li);
     }
     const note=el("p","queue-note",sample ?
@@ -1895,7 +1907,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       "Sorted by priority. Open an item to see details or refresh it.");
     note.prepend(icon("queue"));
     report.replaceChildren(header,columns,lines,note);
-    if (!sample) offerDependencyCheck();
+    if (!sample) offerDependencyCheck(rows);
     report.setAttribute("aria-busy","false");
     const n=batch.filter(r=>r.item && !r.item.gaps.length).length;
     announce((sample ? "Example. " : "") + "Triage queue. " + n + " of " + batch.length + " complete.");

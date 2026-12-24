@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ri0jHfdQdS7DNzLNfyOZ67mh+Psv/tsevUKAM2Cx8lk='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-I2wY36hAvQmVCYQDQxS4PgleNi1fF8DE+E7EnLMn27A='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -1396,9 +1396,19 @@ if (typeof module !== "undefined") module.exports = Triage;
     const ul = el("ul","results");
     for (const row of list) ul.append(resultRow(row));
     host.replaceChildren(ul);
-    if (!list.length) {
+    if (pull && people && !list.length) {
+      // Reviews count submitted reviews only: conversation comments are a
+      // separate GitHub record, so point there instead of implying silence.
+      if (item.gaps.some(g => g.startsWith("Reviews"))) {
+        host.append(el("p","empty","Review data could not be loaded. This does not mean there are no reviews."));
+      } else {
+        const line = el("p","empty","No submitted reviews. Check the ");
+        line.append(external("PR conversation",item.url),document.createTextNode(" for other feedback."));
+        host.append(line);
+      }
+    } else if (!list.length) {
       const line = total ? "No checks match this filter." :
-        people ? (pull ? "No public review decisions available." : "No assignees listed.") :
+        people ? "No assignees listed." :
         item.gaps.length ? "No results available for this list." :
         item.workflowHold ? "No check results yet. A matching workflow needs attention. See Next steps." :
         pull ? "GitHub reported no checks for this commit. Their status is unknown." :

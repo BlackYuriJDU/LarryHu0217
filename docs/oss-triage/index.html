@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-m9/I/jhZOTqEWo9RZFvz2ffwP4qqlYbHPQpROVwUa+s='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A5CWqXG4acMiGYdlSXgx5V6MWy3nFpFdPQfwjocM27A='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -184,6 +184,7 @@ aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line)
 .step p { color:var(--muted); font-size:13.5px; margin:4px 0 5px; line-height:1.48; overflow-wrap:anywhere }
 .step .plain { grid-column:2; justify-self:start; font-size:13px; color:var(--green); font-weight:600; gap:3px; padding:3px 0; white-space:normal; justify-content:flex-start }
 .step .plain:hover { text-decoration:underline; text-underline-offset:3px }
+.step .gate-link { max-width:100%; min-width:0; overflow-wrap:anywhere }
 .workflow-action { grid-column:2; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px }
 .workflow-count { background:#fff5de; color:var(--amber); font-size:12px; font-weight:600; padding:2px 7px; border-radius:6px }
 .step .icon,.files-link .icon { width:15px; height:15px }
@@ -1812,14 +1813,17 @@ if (typeof module !== "undefined") module.exports = Triage;
         const count = state => item.checks.filter(j => j.state === state).length;
         const breakdown = [["Passed","passed"],["Skipped","skipped"],["Neutral","neutral"]]
           .filter(([state]) => count(state)).map(([state,word]) => count(state) + " " + word).join(" · ");
-        // Name a passing job only when exactly one is clearly a gate, like ci-gate.
-        const gates = item.checks.filter(j => j.state === "Passed" && /(^|[^a-z0-9])gate([^a-z0-9]|$)/i.test(j.name));
+        // Name a passing job only when exactly one is clearly a CI gate: a single
+        // identifier such as ci-gate or merge_gate. Descriptive names with spaces or
+        // a workflow prefix ("api / Git provider config gate") are not gates.
+        const gateName = name => !/\s/.test(name) && /(^|[-_.])gate([-_.]|$)/i.test(name);
+        const gates = item.checks.filter(j => j.state === "Passed" && gateName(j.name));
         const gate = gates.length === 1 ? gates[0] : null;
         const row = step("Check which jobs apply",
           breakdown + "." + (gate ? " " + gate.name + " passed." : "") + " Check which jobs apply to your change.",
           "Show other checks",() => switchTab("main","Other",true));
         if (gate?.url) {
-          const open = external("Open " + gate.name,gate.url,"plain");
+          const open = external("Open " + gate.name,gate.url,"plain gate-link");
           open.append(icon("external"));
           row.append(open);
         }

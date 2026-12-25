@@ -45,9 +45,12 @@ async page => {
       await page.setViewportSize({width,height:900});
       await page.goto(origin);
 
-      // Stoa #3753: passes, skips and one neutral result with a passing ci-gate.
+      // Stoa #3753 at b0a147c: ci-gate and a descriptive "... config gate" job both
+      // passed, and gate-contract was skipped. Only ci-gate is a CI gate.
       id = 0;
-      runs = [job("ci-gate","success"), ...many("test",23,"success"), ...many("deploy",16,"skipped"), job("lint advisory","neutral")];
+      runs = [job("ci-gate","success"), job("control-plane-api / Git provider config gate","success"),
+        ...many("test",22,"success"), job("gate-contract","skipped"), ...many("deploy",15,"skipped"),
+        job("lint advisory","neutral")];
       let text = await inspect();
       expect(text.includes("24 passed · 16 skipped · 1 neutral. ci-gate passed. Check which jobs apply to your change."),"Breakdown with the gate must be shown");
       expect(!text.includes("Check inconclusive results"),"Passing gate case must not say inconclusive");
@@ -56,8 +59,32 @@ async page => {
       expect(await gate.getAttribute("href") === runs[0].html_url,"Gate link must open the observed job");
       await gate.focus();
       expect(await gate.evaluate(a => document.activeElement === a),"Gate link must take keyboard focus");
-      expect(await steps.getByRole("button",{name:"Show other checks"}).count() === 1,"Show other checks must stay");
+      expect(await steps.getByRole("link",{name:/^Open /}).filter({hasText:"config gate"}).count() === 0,"A descriptive job must not be named as the gate");
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Gate step overflows at " + width);
+      const other = steps.getByRole("button",{name:"Show other checks"});
+      expect(await other.count() === 1,"Show other checks must stay");
+      await other.click();
+      const shown = await page.locator("#list-body").innerText();
+      expect(shown.includes("gate-contract") && shown.includes("lint advisory") && !shown.includes("control-plane-api"),"Show other checks must list the skipped and neutral jobs");
+
+      // A long single-identifier gate wraps inside the panel and keeps its URL.
+      id = 0;
+      const long = "integration_ci_gate_deploy_preview_staging_europe_west";
+      runs = [job(long,"success"), ...many("test",2,"success"), ...many("deploy",3,"skipped")];
+      text = await inspect();
+      expect(text.includes("3 passed · 3 skipped. " + long + " passed."),"Long gate name must be named");
+      const longLink = steps.getByRole("link",{name:"Open " + long});
+      expect(await longLink.getAttribute("href") === runs[0].html_url,"Long gate link must keep the job URL");
+      await steps.getByRole("button",{name:"Show other checks"}).focus();
+      await page.keyboard.press("Tab");
+      expect(await longLink.evaluate(a => document.activeElement === a),"Tab must reach the long gate link");
+      const inside = await longLink.evaluate(a => {
+        const box = a.getBoundingClientRect(), panel = a.closest("aside").getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(a);
+        const text = range.getBoundingClientRect();
+        return box.left >= panel.left && box.right <= panel.right + 0.5 && text.right <= panel.right + 0.5;
+      });
+      expect(inside,"Long gate link must stay inside the panel at " + width);
 
       // Stoa #3770: four failures including ci-gate keep the failure first.
       id = 0;

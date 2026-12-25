@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-I2wY36hAvQmVCYQDQxS4PgleNi1fF8DE+E7EnLMn27A='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-n9KSm0p9tYFGEFYdnyMGzmWR0Iq5BPAT6OVaQ44fXlo='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -364,6 +364,7 @@ body { background:radial-gradient(ellipse 70% 360px at 53% 0,#e7f4ed85,transpare
   color:#234e85; background:#edf4ff; border:1px solid #c4d9f5;
   border-radius:6px; padding:2px 7px; font-size:12px; font-weight:600; line-height:1.45;
 }
+.queue-turn { font-size:13px; font-weight:560; overflow-wrap:anywhere }
 .queue-change { font-size:12.5px; line-height:1.4; color:var(--muted) }
 .queue-change.changed { font-weight:600; color:#325ea8 }
 .queue-columns,.queue-row { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 17% 20% 17px; align-items:center; column-gap:16px; padding-inline:26px }
@@ -777,12 +778,17 @@ const Triage = (() => {
   function reviews(rows, pr) {
     // A later comment does not supersede a formal decision by the same reviewer.
     const byReviewer = new Map();
+    // Keep the current comment even if a formal decision wins the reviewer row.
+    // This evidence must not affect ranking, review counts or the handoff.
+    let commentUrl = null;
     const labels = {APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested",
                     DISMISSED: "Dismissed", COMMENTED: "Commented"};
     for (const row of rows) {
       if (row.state === "PENDING") continue;
       const login = row.user?.login ? "@" + text(row.user.login) : "Deleted user";
       const key = row.user?.id ?? row.user?.login ?? "removed-" + row.id;
+      if (row.state === "COMMENTED" && row.commit_id === pr.sha && validId(row.id))
+        commentUrl = pr.url + "#pullrequestreview-" + row.id;
       const prior = byReviewer.get(key);
       if (row.state === "COMMENTED" && prior && prior.state !== "Commented") continue;
       byReviewer.set(key, {
@@ -791,8 +797,9 @@ const Triage = (() => {
         url: pr.url + "#pullrequestreview-" + row.id
       });
     }
-    return [...byReviewer.values()].sort((a, b) =>
+    const people = [...byReviewer.values()].sort((a, b) =>
       Number(b.state === "Changes requested") - Number(a.state === "Changes requested"));
+    return {people, extraComment:people.some(p => p.url === commentUrl) ? null : commentUrl};
   }
 
   function currentComment(item) {
@@ -872,7 +879,7 @@ const Triage = (() => {
         .map(row => run(row, pr)));
     const statuses = await part("Commit statuses", async () => (await list(commit + "/status", signal, "statuses", pr.sha))
         .map(row => ({ name: text(row.context), state: checkState(row.state), url: pr.url + "/checks" })));
-    const people = await part("Reviews", async () => reviews(await list(pulls + "/reviews", signal), pr));
+    const {people = [], extraComment = null} = await part("Reviews", async () => reviews(await list(pulls + "/reviews", signal), pr));
     const lookup = first.state === "open" && !runs.length && !statuses.length &&
       !gaps.length && validId(first.head.repo?.id) && validId(first.base?.repo?.id);
     const workflows = lookup ? await part("Workflow runs", () =>
@@ -898,7 +905,8 @@ const Triage = (() => {
       mergeUnstable: latest.state === "open" && latest.mergeable_state === "unstable",
       workflowHold: latest.state === "open" ? heldWorkflow(workflows, pr, first) : null,
       checks: [...runs, ...statuses].sort((a,b) => rank(a) - rank(b)),
-      people, requested: [...(latest.requested_reviewers || []).map(p => "@" + text(p.login)),
+      requestsKnown: Array.isArray(latest.requested_reviewers) && Array.isArray(latest.requested_teams),
+      people, extraComment, requested: [...(latest.requested_reviewers || []).map(p => "@" + text(p.login)),
         ...(latest.requested_teams || []).map(t => text(t.slug))]};
   }
 
@@ -1088,6 +1096,38 @@ const Triage = (() => {
     return flag(9,"Verify reviews","wait","alert");
   }
 
+  // Recompute from this inspection only. Review activity does not prove an open thread.
+  function reviewTurn(item) {
+    if (item.kind !== "pull" || item.sample || item.status !== "Open" || item.conflict ||
+        item.mergeBlocked || item.behind || item.mergeUnstable || item.mergeUnknown ||
+        !item.checks.length || item.checks.some(job => job.state !== "Passed")) return null;
+    return reviewEvidence(item);
+  }
+
+  // A merge block can coexist with stale or conflicting review signals.
+  function reviewEvidence(item) {
+    const unclear = reason => ({label:"Next person unclear", reason});
+    if (item.gaps.length || !item.requestsKnown)
+      return unclear("Some check or review information is unavailable.");
+    const changes = item.people.filter(p => p.state === "Changes requested");
+    if (changes.length && item.requested.length)
+      return unclear("Changes were requested, but GitHub also lists " + item.requested.join(", ") + " for review.");
+    if (changes.length) {
+      if (!changes.some(p => p.detail === "Current commit"))
+        return unclear("No change request is tied to the current commit. Check what still applies.");
+      const names = changes.filter(p => p.detail === "Current commit").map(p => p.name);
+      return {label:"Likely next: PR author", reason:names.join(", ") + " requested changes on this commit."};
+    }
+    const feedback = currentComment(item) || item.extraComment;
+    if (feedback && item.requested.length)
+      return unclear("GitHub lists " + item.requested.join(", ") + " for review, but this commit also has feedback.");
+    if (feedback)
+      return unclear("A comment alone does not tell us whether a reply is needed.");
+    if (item.requested.length)
+      return {label:"Likely next: reviewer", reason:"GitHub still lists " + item.requested.join(", ") + " for review."};
+    return unclear("No pending review request or current change request is visible.");
+  }
+
   function ordered(rows) {
     return [...rows].sort((a,b) => priority(a.item).rank - priority(b.item).rank);
   }
@@ -1175,7 +1215,7 @@ const Triage = (() => {
     return hints.length === 1 ? hints[0] : null;
   }
 
-  return { dependencyEvidence, checkPair, parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
+  return { reviewTurn, reviewEvidence, dependencyEvidence, checkPair, parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1584,6 +1624,7 @@ if (typeof module !== "undefined") module.exports = Triage;
       return aside;
     }
     const bad = item.checks.filter(Triage.failed);
+    const turn = Triage.reviewTurn(item);
     const changes = item.people.filter(r => r.state === "Changes requested");
     const pending = item.checks.filter(r => r.state === "Pending");
     if (item.conflict) step("Resolve merge conflicts","GitHub reports a conflict with " + item.base + ".",
@@ -1614,8 +1655,9 @@ if (typeof module !== "undefined") module.exports = Triage;
     }
     if (changes.length) {
       const review = changes.length === 1 ? changes[0].url : null;
-      step("Address review feedback",changes.map(p => p.name).join(", ") + " requested changes. Check the latest review before updating the PR.",
-        review ? "Open review" : "View reviews", review || (() => switchTab("people",null,true)), "PR author");
+      const evidence = item.sample ? null : Triage.reviewEvidence(item);
+      step("Address review feedback",evidence ? evidence.reason : changes.map(p => p.name).join(", ") + " requested changes. Check the latest review before updating the PR.",
+        review ? "Open review" : "View reviews", review || (() => switchTab("people",null,true)), evidence?.label || "PR author");
     }
     if (item.mergeBlocked) {
       step("Merge blocked","GitHub reports a block. The cause is unclear. Check the remaining requirements on the PR.",
@@ -1636,14 +1678,15 @@ if (typeof module !== "undefined") module.exports = Triage;
     function addCurrentComment() {
       const comment = Triage.currentComment(item);
       if (comment) step("Read the review comments",
-        "A reviewer commented on this commit. Check whether any feedback is still open.",
-        "Open review",comment.url,"PR author");
+        turn && !item.requested.length ? turn.reason : "A reviewer commented on this commit. Check whether any feedback is still open.",
+        "Open review",comment.url,item.requested.length ? null : Triage.reviewEvidence(item).label);
     }
     // A merge block and a current review comment are independent signals.
     if (item.mergeBlocked && !item.gaps.length) {
       if (item.requested.length && !changes.length) {
-        step("Review requested","GitHub lists " + item.requested.join(", ") +
-          " for review. This may be unrelated to the merge block.", "View review requests",item.url,"Requested reviewer");
+        const evidence = Triage.reviewEvidence(item);
+        step("Review requested",evidence.reason + " This may be unrelated to the merge block.",
+          "View review requests",item.url,evidence.label);
       }
       addCurrentComment();
     }
@@ -1654,17 +1697,23 @@ if (typeof module !== "undefined") module.exports = Triage;
       else {
         const update = "This branch is behind " + item.base + ". Check whether the project requires an update.";
         if (item.requested?.length) step("Review already requested",
+          turn ? turn.reason :
           "GitHub lists " + item.requested.join(", ") + " for review. Check for feedback before asking again." +
-          (item.behind ? " " + update : ""), "View review requests",item.url,"Requested reviewer");
+          (item.behind ? " " + update : ""), "View review requests",item.url,turn?.label || "Requested reviewer");
         addCurrentComment();
         if (item.behind && !item.requested?.length) step("Check branch updates",update,"Open pull request",item.url,"PR author");
         if (item.mergeUnstable) step("Check the target and required checks",
           "GitHub reports an unstable merge state despite the passing checks shown here. Compare this branch with " +
           item.base + " and verify which checks or updates are required.", "Open pull request",item.url);
         if (!list.children.length) step("Confirm review requirements",
-          "All reported checks passed. Check for unresolved conversations and required approvals before merging.",
-          "View on GitHub",item.url);
+          (turn ? turn.reason : "All reported checks passed.") + " Check for unresolved conversations and required approvals before merging.",
+          "View on GitHub",item.url,turn?.label);
       }
+    }
+    if (item.extraComment) {
+      const extra = el("p","review-detail","A reviewer also commented on this commit.");
+      extra.append(external("Open review",item.extraComment));
+      aside.append(extra);
     }
     aside.append(decisionPrompt(item.sample));
     return aside;
@@ -1780,6 +1829,8 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (item?.mergeBlocked && p.label !== "Merge blocked")
       body.append(el("span","queue-block","Merge blocked"));
     if (item?.kind === "pull" && !item.sample) {
+      const turn = Triage.reviewTurn(item);
+      if (turn) body.append(el("span","queue-turn",turn.label));
       const labels = item.comparison?.labels;
       const text = item.gaps.length ? "Check incomplete" : !labels ? "First check" :
         labels.join(" · ") || "No change";

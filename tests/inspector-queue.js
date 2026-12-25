@@ -32,6 +32,7 @@ async page => {
       [{id:42,body:"This PR depends on #9"}] : [{id:43,body:"Related to #7"}]});
     const sha = number === 7 ? head : "b".repeat(40);
     if (path === "pulls/7" || path === "pulls/9") return route.fulfill({headers,json:{
+      requested_teams:[],requested_reviewers:mode === "request" && number === 7 ? [{login:"reader"}] : [],
       number, title:number === 7 ? "Fix date picker keyboard navigation" : "Update installation instructions",
       ...(mode === "merged" && number === 9 ? {state:"closed",merged_at:"2026-01-01T00:00:00Z"} : {state:"open"}),head:{sha,ref:"feature"},base:{ref:"main"},mergeable:true,mergeable_state:"clean"
     }});
@@ -114,6 +115,14 @@ async page => {
       requests.length = 0;
       await inspect(pair);
       expect(requests.length === 10 && await label(7) === "First check","Initial PR pair");
+      const turn = row(7).locator(".queue-turn");
+      expect(await turn.innerText() === "Next person unclear","No actor from passing checks");
+      mode = "request";
+      await scan();
+      expect(requests.length === 10 && await turn.innerText() === "Likely next: reviewer","Pending review request");
+      mode = "";
+      await scan();
+      expect(await turn.innerText() === "Next person unclear","Queue retained stale reviewer");
       head = "c".repeat(40);
       requests.length = 0;
       await refresh.focus();

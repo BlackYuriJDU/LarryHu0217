@@ -15,14 +15,14 @@ test("inline script matches the page policy", () => {
 
 const sha = "a".repeat(40);
 const url = "https://github.com/example/widgets/pull/7";
-async function inspect(gate, fields={}, state="success") {
+async function inspect(gate, fields={}, state="success", reviews) {
   const triage = api(async address => {
     const path = new URL(address).pathname;
     if (path.endsWith("/pulls/7")) return Response.json({
       number:7, title:"Demo", head:{sha,ref:"test"},base:{ref:"main"},
       state:"open",mergeable:true,mergeable_state:gate,...fields
     });
-    if (path.endsWith("/reviews")) return Response.json([
+    if (path.endsWith("/reviews")) return Response.json(reviews || [
       {id:12,user:{id:2,login:"reviewer"},state:"APPROVED",commit_id:sha}
     ]);
     if (path.endsWith("/check-runs")) return Response.json({total_count:0,check_runs:[]});
@@ -233,4 +233,38 @@ test("opposing dependencies and incomplete conversations cannot establish an ord
   assert.equal(await client.checkPair(pair),null);
   const partial = api(async () => new Response("[]",{headers:{link:'<more>; rel="next"'}}));
   await assert.rejects(partial.checkPair(pair),/incomplete/);
+});
+
+test("review turn is tentative and requires a complete, passing PR", async () => {
+  const pr = await inspect("clean", {requested_teams:[{slug:"docs"}],requested_reviewers:[]});
+  const before = T.summary(pr);
+  assert.equal(T.reviewTurn(pr).label,"Likely next: reviewer");
+  assert.match(T.reviewTurn(pr).reason,/docs/);
+  for (const fields of [{requestsKnown:false},{gaps:["Reviews unavailable"]},{requested:[]}])
+    assert.equal(T.reviewTurn({...pr,...fields}).label,"Next person unclear");
+  for (const fields of [{sample:true},{status:"Merged"},{status:"Draft"},{kind:"issues"},
+      {checks:[]},{checks:[{state:"Failed"}]},{checks:[{state:"Pending"}]},{mergeBlocked:true},
+      {conflict:true},{behind:true},{mergeUnknown:true}])
+    assert.equal(T.reviewTurn({...pr,...fields}),null);
+  assert.equal(T.priority(pr).label,"Review requested");
+  assert.equal(T.summary(pr),before);
+});
+
+test("a formal decision and current comment coexist without changing the queue or reports", async () => {
+  const user = {id:1, login:"first"};
+  const approval = {id:12,user,state:"APPROVED",commit_id:"b".repeat(40)};
+  const comment = {id:13,user,state:"COMMENTED",commit_id:sha};
+  for (const requested_reviewers of [[],[{login:"second"}]]) {
+    const fields = {requested_reviewers,requested_teams:[]};
+    const original = await inspect("clean",fields,"success",[approval]);
+    for (const rows of [[approval,comment],[comment,approval]]) {
+      const item = await inspect("clean",fields,"success",rows);
+      assert.equal(item.extraComment,url+"#pullrequestreview-13");
+      assert.equal(T.reviewTurn(item).label,"Next person unclear");
+      assert.deepEqual(item.people,original.people);
+      assert.deepEqual(T.priority(item),T.priority(original));
+      assert.equal(T.handoff([{item}]),T.handoff([{item:original}]));
+      assert.equal(T.summary(item),T.summary(original));
+    }
+  }
 });

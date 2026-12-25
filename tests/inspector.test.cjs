@@ -268,3 +268,22 @@ test("a formal decision and current comment coexist without changing the queue o
     }
   }
 });
+
+test("local thread snapshots reject incomplete or unrelated briefs and never trust foreign links", () => {
+  const item = {...T.parse(url),sha};
+  const brief = {url,head:sha,demo:false,unresolved_threads:2,unresolved_thread_ids:["old","new"],
+    unresolved_thread_urls:{old:url+"#discussion_r13",new:url+"#discussion_r14"},outdated_thread_ids:["old"]};
+  const read = changes => T.threadSnapshot(item,{...brief,...changes});
+  assert.deepEqual(read({}),[{outdated:false,url:url+"#discussion_r14"},{outdated:true,url:url+"#discussion_r13"}]);
+  for (const changes of [{url:url+"7"},{demo:true},{error:"INCOMPLETE"},{head:"b".repeat(40)},
+      {head:sha.slice(0,7)},{unresolved_threads:null},{unresolved_threads:true},{unresolved_threads:0},
+      {unresolved_thread_ids:["old","old"]},{outdated_thread_ids:["new","new"]},
+      {outdated_thread_ids:["unknown"]},{unresolved_thread_urls:{other:url+"#discussion_r5"}}])
+    assert.equal(read(changes),null);
+  assert.equal(T.threadSnapshot({...item,sample:true},brief),null);
+  assert.equal(T.threadSnapshot({...item,kind:"issues"},brief),null);
+  for (const link of ["https://example.org/#discussion_r1",url+"0#discussion_r1",url+"#discussion_r0",
+      url+"#discussion_r7?x",url+"#issuecomment-9","javascript:alert(1)",null])
+    assert.deepEqual(read({unresolved_thread_urls:{old:link}}),[{outdated:false,url:null},{outdated:true,url:null}]);
+  assert.deepEqual(read({unresolved_threads:0,unresolved_thread_ids:[],unresolved_thread_urls:{},outdated_thread_ids:[]}),[]);
+});

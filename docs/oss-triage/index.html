@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-n9KSm0p9tYFGEFYdnyMGzmWR0Iq5BPAT6OVaQ44fXlo='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NrmfFWzJQI6zA08TXqGtyxjz/PfIC2aNeOm8NRTmfVs='; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>oss-triage · Triage GitHub PRs and issues</title>
 <meta name="description" content="Check up to five public GitHub pull requests and issues across repositories. Find conflicts and failed jobs, then copy a short update without signing in.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23056852'/%3E%3Cpath d='M10 9v14m0-4c0-8 11-1 11-10' stroke='white' stroke-width='2' fill='none'/%3E%3Ccircle cx='21' cy='9' r='3' fill='%23bcec8d'/%3E%3C/svg%3E">
@@ -160,6 +160,12 @@ a.row:focus-visible { outline-offset:0 }
 .state { font-size:13px; font-weight:530; line-height:1.3; text-align:right; max-width:39%; overflow-wrap:anywhere; flex-shrink:0 }
 .jump { width:15px; height:15px; color:#6d8078 }
 .empty,.review-detail { padding:20px 0; font-size:14px; color:var(--muted); overflow-wrap:anywhere }
+.threads { border-top:1px solid var(--light); padding:14px 0; font-size:14px; overflow-wrap:anywhere }
+.threads p { margin:6px 0; color:var(--muted); line-height:1.55 }
+.threads summary { cursor:pointer; font-weight:600; color:var(--green); padding:8px 0 }
+.threads code { display:block; background:#f4f7f6; padding:10px; border-radius:8px; font-size:13px }
+.threads input { display:block; max-width:100%; margin:8px 0 }
+.threads ol { padding-left:1.5em; line-height:1.8 }
 .review-detail { font-size:13px; padding:12px 0; border-top:1px solid var(--light) }
 aside { background:#fafcfb; padding:20px 24px; border-left:1px solid var(--line); min-width:0 }
 .box-title { gap:8px; font-size:16px; font-weight:650; letter-spacing:-.25px; line-height:1.3; margin-bottom:21px }
@@ -1182,6 +1188,31 @@ const Triage = (() => {
     return "python3 -IB pr_checks.py '" + item.repo + "#" + item.number + "' --sha " + item.sha;
   }
 
+  // Treat a local brief as an untrusted snapshot. Return only display data.
+  function threadSnapshot(item, brief) {
+    if (!validTarget(item) || !brief || brief.demo !== false || Object.hasOwn(brief,"error") ||
+        item.url !== "https://github.com/" + item.repo + "/pull/" + item.number ||
+        typeof brief.url !== "string" || brief.url.toLowerCase() !== item.url.toLowerCase() ||
+        brief.head !== item.sha) return null;
+    const {unresolved_threads:count, unresolved_thread_ids:ids,
+      unresolved_thread_urls:urls, outdated_thread_ids:old} = brief;
+    if (!Number.isInteger(count) || count < 0 || count > 100 ||
+        !Array.isArray(ids) || ids.length !== count ||
+        !ids.every(id => typeof id === "string" && id.trim()) ||
+        !Array.isArray(old) || old.length > count ||
+        !urls || typeof urls !== "object" || Array.isArray(urls)) return null;
+    const all = new Set(ids), outdated = new Set(old);
+    if (all.size !== count || outdated.size !== old.length || !old.every(id => all.has(id)) ||
+        !Object.keys(urls).every(id => all.has(id))) return null;
+    return ids.map(id => {
+      const link = Object.hasOwn(urls,id) ? urls[id] : null;
+      const anchor = typeof link === "string" && link.startsWith(brief.url)
+        ? link.slice(brief.url.length) : "";
+      return {outdated:outdated.has(id),
+        url:/^#discussion_r[1-9][0-9]*$/.test(anchor) ? item.url + anchor : null};
+    }).sort((a,b) => Number(a.outdated) - Number(b.outdated));
+  }
+
   // A conversation hint is separate from priority and never proves a merge block.
   function dependencyEvidence(comments, other) {
     let evidence = null;
@@ -1215,7 +1246,7 @@ const Triage = (() => {
     return hints.length === 1 ? hints[0] : null;
   }
 
-  return { reviewTurn, reviewEvidence, dependencyEvidence, checkPair, parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
+  return { threadSnapshot, reviewTurn, reviewEvidence, dependencyEvidence, checkPair, parse, read, summary, failed, leadProblem, currentComment, message, Problem, parseMany, scan, priority, ordered, handoff, links, cliCommand, historyForTab, unverified, mergeWarning, verifyCommand };
 })();
 if (typeof module !== "undefined") module.exports = Triage;
 
@@ -1420,6 +1451,79 @@ if (typeof module !== "undefined") module.exports = Triage;
     report.focus({preventScroll:true});
     report.scrollIntoView({block:"start"});
   }
+  // A panel belongs to one inspection, not to the PR or its SHA. Refresh
+  // removes the panel even if the head is unchanged. Tab switches preserve it.
+  function threadPanel(item) {
+    const panel = el("section","threads");
+    panel.id = "review-threads";
+    panel.setAttribute("aria-label","Review threads");
+    panel.hidden = true;
+    const result = el("div");
+    result.setAttribute("role","status");
+    const unavailable = "Thread status unavailable.";
+    result.textContent = unavailable;
+    panel.append(result);
+    if (item.people.length || item.gaps.some(g => g.startsWith("Reviews")))
+      panel.append(external("Check conversations on GitHub",item.url));
+
+    const more = el("details"), input = el("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.setAttribute("aria-label","Load local CLI brief");
+    const command = "python3 -IB pr_checks.py brief '" + item.repo + "#" + item.number +
+      "' --sha " + item.sha + " --json";
+    more.append(el("summary","","Check threads with a local CLI brief"),
+      el("p","","Run this in the oss-triage folder with GitHub CLI signed in. Save the output as a new JSON file."),
+      el("code","",command),
+      el("p","","Choose the file here (up to 1 MiB). It stays on this device. Refresh clears the snapshot."),
+      input);
+    panel.append(more);
+    let generation = 0;
+    function clear() {
+      generation++;
+      input.value = "";
+      result.textContent = unavailable;
+    }
+    const reset = button("Clear snapshot","plain",() => {
+      clear();
+      if (more.open) input.focus();
+      else more.querySelector("summary").focus();
+    });
+    input.addEventListener("cancel",clear);
+    input.addEventListener("change",async () => {
+      const file = input.files[0];
+      clear();
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        result.textContent = unavailable + " Choose a file up to 1 MiB.";
+        return;
+      }
+      const job = generation;
+      result.textContent = "Reading local brief…";
+      let threads;
+      try { threads = Triage.threadSnapshot(item,JSON.parse(await file.text())); }
+      catch { threads = null; }
+      if (job !== generation || !panel.isConnected) return;
+      if (!threads) {
+        result.textContent = unavailable + " Choose a complete CLI brief for this PR and commit.";
+        return;
+      }
+      result.textContent = "CLI snapshot · " + (threads.length
+        ? threads.length + " unresolved " + (threads.length === 1 ? "thread" : "threads")
+        : "No unresolved threads reported");
+      const list = el("ol");
+      threads.forEach(({url,outdated},i) => {
+        const li = el("li");
+        if (url) li.append(external("Open discussion " + (i+1),url));
+        else li.append("Direct link unavailable");
+        if (outdated) li.append(" · Outdated line");
+        list.append(li);
+      });
+      if (threads.length) result.append(list);
+      result.append(el("p","","Saved report only. Conversations can change without a new commit."),reset);
+    });
+    return panel;
+  }
   function rows(item) {
     const host = $(".row-list"), pull = item.kind === "pull";
     const people = tab === "people";
@@ -1458,7 +1562,11 @@ if (typeof module !== "undefined") module.exports = Triage;
     if (pull && people && item.requested.length) {
       host.append(el("p","review-detail","Review requested from " + item.requested.join(", ")));
     }
-    if (pull && people) host.append(el("p","review-detail","Latest review per person. Branch rules and unresolved threads still need a separate check."));
+    const threads = host.parentElement.querySelector(".threads");
+    if (threads) threads.hidden = !people;
+    if (pull && people) host.append(el("p","review-detail",threads
+      ? "Latest decision per reviewer. Check branch rules separately."
+      : "Latest review per person. Branch rules and unresolved threads still need a separate check."));
     if (!pull && !people) host.append(el("p","review-detail","These PRs appear in the issue timeline. A mention may only be a reference."));
     return list.length;
   }
@@ -1530,6 +1638,10 @@ if (typeof module !== "undefined") module.exports = Triage;
       section.append(input);
     }
     section.append(body);
+    if (Triage.cliCommand(item)) {
+      section.append(threadPanel(item));
+      tabs.querySelector('[data-tab="people"]').setAttribute("aria-controls","list-body review-threads");
+    }
     return section;
   }
 
